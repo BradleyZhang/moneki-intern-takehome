@@ -12,7 +12,7 @@ from typing import Optional
 
 from .aliases import AliasTable, build_alias_table
 from .chunker import CHUNKER_VERSION, Chunk, chunk_documents
-from .loader import Document, load_knowledge_base
+from .loader import Document, knowledge_base_paths, load_knowledge_base
 from .tokenizer import TOKENIZER_VERSION, tokenize
 
 INDEX_VERSION = "bm25-3"
@@ -21,9 +21,18 @@ B = 0.75
 
 
 def content_key(kb_dir: Path) -> str:
-    """缓存键：三个版本号拼起来哈希一下。改了切块或分词，键就变，缓存自动失效。"""
+    """索引版本、候选文件的相对路径和内容共同决定缓存键。"""
     digest = hashlib.sha256()
     digest.update(("%s|%s|%s\n" % (INDEX_VERSION, CHUNKER_VERSION, TOKENIZER_VERSION)).encode())
+    if not kb_dir.exists():
+        digest.update(f"missing:{kb_dir}".encode("utf-8", errors="surrogateescape"))
+    else:
+        digest.update(b"present\0")
+        for path in knowledge_base_paths(kb_dir):
+            relative_path = path.relative_to(kb_dir).as_posix()
+            digest.update(relative_path.encode("utf-8", errors="surrogateescape"))
+            digest.update(b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
 
@@ -157,12 +166,13 @@ class BM25Index:
 
 
 def build_index(kb_dir: Path) -> BM25Index:
+    key = content_key(kb_dir)
     documents, warnings = load_knowledge_base(kb_dir)
     chunks = list({chunk.doc_id: chunk for chunk in chunk_documents(documents)}.values())
     docs_meta = {document.doc_id: document.meta() for document in documents}
     aliases = build_alias_table(documents)
     texts = {document.doc_id: document.text for document in documents}
-    return BM25Index(chunks, docs_meta, aliases, content_key(kb_dir), warnings, texts)
+    return BM25Index(chunks, docs_meta, aliases, key, warnings, texts)
 
 
 def save_index(index: BM25Index, path: Path) -> None:

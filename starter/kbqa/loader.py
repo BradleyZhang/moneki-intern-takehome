@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html as html_module
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from html.parser import HTMLParser
@@ -275,6 +276,15 @@ def _guess_type(filename: str, text: str) -> str:
     return "文档"
 
 
+def knowledge_base_paths(kb_dir: Path) -> Iterator[Path]:
+    """按加载顺序遍历知识库候选文件。"""
+    for path in sorted(kb_dir.rglob("*")):
+        if not path.is_file() or path.name.startswith("."):
+            continue
+        if path.suffix.lower() in SUPPORTED_SUFFIXES:
+            yield path
+
+
 def load_knowledge_base(kb_dir: Path) -> tuple[list[Document], list[str]]:
     """加载整个知识库目录，返回（文档列表，告警列表）。"""
     documents: list[Document] = []
@@ -282,11 +292,7 @@ def load_knowledge_base(kb_dir: Path) -> tuple[list[Document], list[str]]:
     seen: dict[str, Path] = {}
     if not kb_dir.exists():
         return documents, ["知识库目录不存在：%s" % kb_dir]
-    for path in sorted(kb_dir.rglob("*")):
-        if not path.is_file() or path.name.startswith("."):
-            continue
-        if path.suffix.lower() not in SUPPORTED_SUFFIXES:
-            continue
+    for path in knowledge_base_paths(kb_dir):
         document = load_document(path)
         if document is None:
             warnings.append("跳过没有 KB 编号的文件：%s" % path.name)
