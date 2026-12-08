@@ -2,6 +2,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import pytest
+
 from kbqa.cleaning import build_clean_db, open_readonly
 
 
@@ -54,3 +56,20 @@ def test_rebuild_deduplicates_normalised_rows_without_losing_order_items(tmp_pat
         ("ORD1", "2026-07-25", "P02", 2000, 0),
         ("ORD1", "2026-07-26", "P01", -3800, 1),
     ]
+
+
+@pytest.mark.parametrize("invalid_qty", ["1.9", "Infinity", "9223372036854775808"])
+def test_rebuild_excludes_quantities_that_cannot_be_stored_as_integers(tmp_path, invalid_qty):
+    source = tmp_path / "pos.db"
+    target = tmp_path / "clean.db"
+    create_pos_db(source, [
+        ("ORD1", "2026-07-25", "S01", "P01", invalid_qty, "38.00", "现金"),
+        ("ORD2", "2026-07-25", "S01", "P01", "2.0", "38.00", "现金"),
+    ])
+
+    report = build_clean_db(source, target)
+
+    assert report.removed["3_qty_le_zero"] == 1
+    with closing(open_readonly(target)) as db:
+        rows = db.execute("SELECT order_id, qty FROM sales_clean").fetchall()
+    assert [tuple(row) for row in rows] == [("ORD2", 2)]

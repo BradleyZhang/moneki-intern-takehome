@@ -19,6 +19,9 @@ _DAY_FIRST = re.compile(r"^(\d{1,2})-(\d{1,2})-(\d{4})$")
 #: KB-001 §2.3：去掉 `¥` 前缀与首尾空白后按数字解析。
 _CURRENCY = str.maketrans("", "", "¥￥ \t　")
 
+_SQLITE_INT_MIN = -(1 << 63)
+_SQLITE_INT_MAX = (1 << 63) - 1
+
 REMOVAL_REASONS = (
     "1_unparseable_date",
     "2_empty_amount",
@@ -68,14 +71,19 @@ def parse_amount(value: Optional[str]) -> tuple[Optional[int], str]:
 
 
 def parse_qty(value: Optional[str]) -> Optional[int]:
-    """KB-001 §2.4：按整数解析。解析不了的按 0 处理，会被 §3.3 剔除。"""
+    """KB-001 §2.4：只接受可存为整数的数量，解析失败时由 §3.3 剔除。"""
     text = (value or "").strip()
     if not text:
         return None
     try:
-        return int(Decimal(text))
-    except (InvalidOperation, ValueError):
+        quantity = Decimal(text)
+    except InvalidOperation:
         return None
+    if not quantity.is_finite() or not _SQLITE_INT_MIN <= quantity <= _SQLITE_INT_MAX:
+        return None
+    if quantity != quantity.to_integral_value():
+        return None
+    return int(quantity)
 
 
 @dataclass
