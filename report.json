@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08 14:30:07",
+  "generated_at": "2026-12-08 15:10:07",
   "base_url": "http://localhost:8000",
   "questions_file": "/Users/zzj/code/moneki-intern-takehome/eval/public_questions.jsonl",
   "kb_dir": "/Users/zzj/code/moneki-intern-takehome/knowledge_base",
@@ -8,18 +8,18 @@
   "only": null,
   "total": {
     "points": 22.0,
-    "earned": 10.0,
-    "ratio": 0.4545,
+    "earned": 12.0,
+    "ratio": 0.5455,
     "questions": 22,
-    "passed": 10
+    "passed": 12
   },
   "per_category": {
     "metrics": {
       "points": 6.0,
-      "earned": 4.0,
+      "earned": 6.0,
       "questions": 6,
-      "passed": 4,
-      "ratio": 0.6667
+      "passed": 6,
+      "ratio": 1.0
     },
     "retrieval": {
       "points": 15.0,
@@ -38,8 +38,8 @@
   },
   "latency_seconds": {
     "median": 0.002,
-    "max": 0.003,
-    "total": 0.04
+    "max": 0.006,
+    "total": 0.045
   },
   "health": {
     "status": "ok",
@@ -82,18 +82,18 @@
       "id": "M01",
       "category": "metrics",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.003,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "GET /api/metrics/summary",
-          "passed": false,
-          "latency_seconds": 0.003,
+          "passed": true,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "{\"start\": \"2026-06-01\", \"end\": \"2026-06-30\", \"store_id\": null, \"product_id\": null, \"net_revenue\": 158428.0, \"refund_amount\": 0.0, \"orders\": 4343, \"aov\": 36.48, \"qty\": 6601}",
+          "answer": "{\"start\": \"2026-06-01\", \"end\": \"2026-06-30\", \"store_id\": null, \"product_id\": null, \"net_revenue\": 157717.0, \"refund_amount\": 711.0, \"orders\": 4286, \"aov\": 36.8, \"qty\": 6572}",
           "checks": [
             {
               "name": "request",
@@ -101,38 +101,23 @@
             },
             {
               "name": "expect.aov",
-              "passed": false,
-              "expected": 36.8,
-              "actual": 36.48,
-              "reason": "aov 差了 -0.32（容差 0.01）"
+              "passed": true
             },
             {
               "name": "expect.net_revenue",
-              "passed": false,
-              "expected": 157717.0,
-              "actual": 158428.0,
-              "reason": "net_revenue 差了 711.00（容差 0.01）"
+              "passed": true
             },
             {
               "name": "expect.orders",
-              "passed": false,
-              "expected": 4286,
-              "actual": 4343,
-              "reason": "orders 差了 57.00（容差 0.0）"
+              "passed": true
             },
             {
               "name": "expect.qty",
-              "passed": false,
-              "expected": 6572,
-              "actual": 6601,
-              "reason": "qty 差了 29.00（容差 0.0）"
+              "passed": true
             },
             {
               "name": "expect.refund_amount",
-              "passed": false,
-              "expected": 711.0,
-              "actual": 0.0,
-              "reason": "refund_amount 差了 -711.00（容差 0.01）"
+              "passed": true
             }
           ]
         }
@@ -142,18 +127,18 @@
       "id": "M02",
       "category": "metrics",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.002,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.003,
       "turns": [
         {
           "question": "GET /api/metrics/summary",
-          "passed": false,
-          "latency_seconds": 0.002,
+          "passed": true,
+          "latency_seconds": 0.003,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "{\"start\": \"2026-07-01\", \"end\": \"2026-07-31\", \"store_id\": \"S02\", \"product_id\": null, \"net_revenue\": 41312.0, \"refund_amount\": 0.0, \"orders\": 895, \"aov\": 46.16, \"qty\": 1338}",
+          "answer": "{\"start\": \"2026-07-01\", \"end\": \"2026-07-31\", \"store_id\": \"S02\", \"product_id\": null, \"net_revenue\": 41098.0, \"refund_amount\": 214.0, \"orders\": 883, \"aov\": 46.54, \"qty\": 1333}",
           "checks": [
             {
               "name": "request",
@@ -161,38 +146,23 @@
             },
             {
               "name": "expect.aov",
-              "passed": false,
-              "expected": 46.54,
-              "actual": 46.16,
-              "reason": "aov 差了 -0.38（容差 0.01）"
+              "passed": true
             },
             {
               "name": "expect.net_revenue",
-              "passed": false,
-              "expected": 41098.0,
-              "actual": 41312.0,
-              "reason": "net_revenue 差了 214.00（容差 0.01）"
+              "passed": true
             },
             {
               "name": "expect.orders",
-              "passed": false,
-              "expected": 883,
-              "actual": 895,
-              "reason": "orders 差了 12.00（容差 0.0）"
+              "passed": true
             },
             {
               "name": "expect.qty",
-              "passed": false,
-              "expected": 1333,
-              "actual": 1338,
-              "reason": "qty 差了 5.00（容差 0.0）"
+              "passed": true
             },
             {
               "name": "expect.refund_amount",
-              "passed": false,
-              "expected": 214.0,
-              "actual": 0.0,
-              "reason": "refund_amount 差了 -214.00（容差 0.01）"
+              "passed": true
             }
           ]
         }
@@ -500,12 +470,12 @@
       "points": 1.0,
       "earned": 0.0,
       "passed": false,
-      "latency_seconds": 0.002,
+      "latency_seconds": 0.001,
       "turns": [
         {
           "question": "三文鱼那次断供供应商赔了多少钱",
           "passed": false,
-          "latency_seconds": 0.002,
+          "latency_seconds": 0.001,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -544,12 +514,12 @@
       "points": 1.0,
       "earned": 0.0,
       "passed": false,
-      "latency_seconds": 0.001,
+      "latency_seconds": 0.002,
       "turns": [
         {
           "question": "发票怎么开",
           "passed": false,
-          "latency_seconds": 0.001,
+          "latency_seconds": 0.002,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -588,12 +558,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.002,
+      "latency_seconds": 0.001,
       "turns": [
         {
           "question": "净营业额怎么算，退款算不算进去",
           "passed": true,
-          "latency_seconds": 0.002,
+          "latency_seconds": 0.001,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -621,12 +591,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.002,
+      "latency_seconds": 0.003,
       "turns": [
         {
           "question": "今年 618 牛肉poke 的活动价和目标销量",
           "passed": true,
-          "latency_seconds": 0.002,
+          "latency_seconds": 0.003,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -698,12 +668,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.001,
+      "latency_seconds": 0.002,
       "turns": [
         {
           "question": "味噌拉面在数据库里叫什么",
           "passed": true,
-          "latency_seconds": 0.001,
+          "latency_seconds": 0.002,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
