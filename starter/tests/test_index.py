@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from kbqa.index import load_index
 
 
@@ -32,3 +34,31 @@ def test_cached_index_tracks_knowledge_base_changes(tmp_path):
     assert removed.key == initial.key
     assert set(removed.docs_meta) == {"KB-001"}
     assert json.loads(index_path.read_text(encoding="utf-8"))["docs"] == removed.docs_meta
+
+
+@pytest.mark.parametrize(
+    ("suffix", "body"),
+    [
+        ("txt", "门店通知\n\n周末营业时间延长。"),
+        ("html", "<html><head><title>门店通知</title></head>"
+         "<body><p>周末营业时间延长。</p></body></html>"),
+    ],
+    ids=["plain-text", "html"],
+)
+def test_index_includes_numbered_non_markdown_documents(tmp_path, suffix, body):
+    kb_dir = tmp_path / "knowledge_base"
+    folder = kb_dir / "notices"
+    folder.mkdir(parents=True)
+    document = folder / f"KB-100_notice.{suffix}"
+    document.write_text(body, encoding="utf-8")
+    index_path = tmp_path / ".cache" / "index.json"
+
+    load_index(kb_dir, index_path)
+
+    payload = json.loads(index_path.read_text(encoding="utf-8"))
+    assert "KB-100" in payload["docs"]
+    assert payload["docs"]["KB-100"]["format"] == suffix
+    assert any(
+        chunk["doc_id"] == "KB-100" and "周末营业时间延长。" in chunk["source_text"]
+        for chunk in payload["chunks"]
+    )
