@@ -184,23 +184,36 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
+def _normalise_dimension_rows(rows: Iterable[sqlite3.Row], table: str) -> dict[str, tuple]:
+    normalised: dict[str, tuple] = {}
+    for raw_id, *attributes in rows:
+        dimension_id = normalise_id(raw_id)
+        if dimension_id in normalised:
+            raise ValueError("维表 %s 的 ID 规范化后重复：%s" % (table, dimension_id))
+        normalised[dimension_id] = (dimension_id, *attributes)
+    return normalised
+
+
 def build_clean_db(source: Path, target: Path) -> CleaningReport:
     """从只读的源库重建清洗表。返回清洗台账，供 `/api/health` 与数据质量面板使用。"""
     if not source.exists():
         raise FileNotFoundError("找不到源数据库：%s" % source)
     src = open_readonly(source)
     try:
-        stores = [tuple(r) for r in src.execute("SELECT store_id, store_name, category, district FROM stores")]
-        products = [
-            tuple(r)
-            for r in src.execute(
+        stores = _normalise_dimension_rows(
+            src.execute("SELECT store_id, store_name, category, district FROM stores"),
+            "stores",
+        )
+        products = _normalise_dimension_rows(
+            src.execute(
                 "SELECT product_id, product_name, product_category, unit_price FROM products"
-            )
-        ]
+            ),
+            "products",
+        )
         rows, report = clean_rows(
             src.execute("SELECT order_id, date, store_id, product_id, qty, amount, payment FROM sales"),
-            {normalise_id(s[0]) for s in stores},
-            {normalise_id(p[0]) for p in products},
+            set(stores),
+            set(products),
         )
     finally:
         src.close()
@@ -211,8 +224,8 @@ def build_clean_db(source: Path, target: Path) -> CleaningReport:
     out = sqlite3.connect(target)
     try:
         out.executescript(_SCHEMA)
-        out.executemany("INSERT INTO stores VALUES (?,?,?,?)", stores)
-        out.executemany("INSERT INTO products VALUES (?,?,?,?)", products)
+        out.executemany("INSERT INTO stores VALUES (?,?,?,?)", stores.values())
+        out.executemany("INSERT INTO products VALUES (?,?,?,?)", products.values())
         out.executemany("INSERT INTO sales_clean VALUES (?,?,?,?,?,?,?,?)", rows)
         out.execute(
             "INSERT INTO meta VALUES ('cleaning_report', ?)",

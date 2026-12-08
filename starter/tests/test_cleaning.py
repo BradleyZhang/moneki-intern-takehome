@@ -113,3 +113,42 @@ def test_rebuild_requires_two_digit_days_and_months_in_hyphenated_dates(tmp_path
     with closing(open_readonly(target)) as db:
         rows = db.execute("SELECT order_id, date FROM sales_clean").fetchall()
     assert [tuple(row) for row in rows] == [("ORD2", "2026-07-05")]
+
+
+def test_rebuild_uses_matching_normalised_ids_in_sales_and_dimensions(tmp_path):
+    source = tmp_path / "pos.db"
+    target = tmp_path / "clean.db"
+    create_pos_db(
+        source,
+        [("ORD1", "2026-07-25", "S01", "P01", "1", "38.00", "现金")],
+        store_id=" s01",
+        product_ids=("p01 ",),
+    )
+
+    report = build_clean_db(source, target)
+
+    assert report.kept_rows == 1
+    with closing(open_readonly(target)) as db:
+        rows = db.execute("""
+            SELECT sales.store_id, sales.product_id, stores.store_name, products.product_name
+            FROM sales_clean AS sales
+            LEFT JOIN stores USING (store_id)
+            LEFT JOIN products USING (product_id)
+        """).fetchall()
+    assert [tuple(row) for row in rows] == [("S01", "P01", "测试门店", "测试商品")]
+
+
+def test_rebuild_preserves_existing_database_on_dimension_id_collision(tmp_path):
+    source = tmp_path / "pos.db"
+    target = tmp_path / "clean.db"
+    create_pos_db(source, [("ORD1", "2026-07-25", "S01", "P01", "1", "38.00", "现金")])
+    build_clean_db(source, target)
+    existing = target.read_bytes()
+    with closing(sqlite3.connect(source)) as db:
+        db.execute("INSERT INTO products VALUES (' p01 ', '另一商品', '餐品', 50)")
+        db.commit()
+
+    with pytest.raises(ValueError, match="products.*P01"):
+        build_clean_db(source, target)
+
+    assert target.read_bytes() == existing
