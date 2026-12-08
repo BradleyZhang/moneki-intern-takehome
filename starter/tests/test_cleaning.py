@@ -73,3 +73,26 @@ def test_rebuild_excludes_quantities_that_cannot_be_stored_as_integers(tmp_path,
     with closing(open_readonly(target)) as db:
         rows = db.execute("SELECT order_id, qty FROM sales_clean").fetchall()
     assert [tuple(row) for row in rows] == [("ORD2", 2)]
+
+
+@pytest.mark.parametrize(
+    "invalid_amount",
+    ["1 2.00", "12¥.00", "1.004", "Infinity", "92233720368547758.08"],
+)
+def test_rebuild_excludes_amounts_that_cannot_be_parsed_as_exact_cents(tmp_path, invalid_amount):
+    source = tmp_path / "pos.db"
+    target = tmp_path / "clean.db"
+    create_pos_db(source, [
+        ("ORD1", "2026-07-25", "S01", "P01", "1", invalid_amount, "现金"),
+        ("ORD2", "2026-07-25", "S01", "P01", "1", " -¥38.00 ", "现金"),
+        ("ORD3", "2026-07-25", "S01", "P01", "1", "¥38.000", "现金"),
+    ])
+
+    report = build_clean_db(source, target)
+
+    assert report.note_unparseable_amount == 1
+    with closing(open_readonly(target)) as db:
+        rows = db.execute(
+            "SELECT order_id, amount_cents, is_refund FROM sales_clean ORDER BY order_id"
+        ).fetchall()
+    assert [tuple(row) for row in rows] == [("ORD2", -3800, 1), ("ORD3", 3800, 0)]

@@ -17,7 +17,9 @@ _SLASH = re.compile(r"^(\d{4})/(\d{1,2})/(\d{1,2})$")
 _DAY_FIRST = re.compile(r"^(\d{1,2})-(\d{1,2})-(\d{4})$")
 
 #: KB-001 §2.3：去掉 `¥` 前缀与首尾空白后按数字解析。
-_CURRENCY = str.maketrans("", "", "¥￥ \t　")
+_CURRENCY_PREFIX = re.compile(r"^([+-]?)[¥￥]\s*")
+_AMOUNT_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+_CENT = Decimal("0.01")
 
 _SQLITE_INT_MIN = -(1 << 63)
 _SQLITE_INT_MAX = (1 << 63) - 1
@@ -60,12 +62,20 @@ def parse_amount(value: Optional[str]) -> tuple[Optional[int], str]:
 
     KB-001 §2.3 与 §3.2：`¥38.00` 与 `38.00` 是同一个金额；空金额直接剔除，**不回填**。
     """
-    text = (value or "").translate(_CURRENCY)
+    text = _CURRENCY_PREFIX.sub(r"\1", (value or "").strip(), count=1)
     if not text:
         return None, "empty"
+    if not _AMOUNT_NUMBER.fullmatch(text):
+        return None, "bad"
     try:
-        cents = int((Decimal(text) * 100).to_integral_value())
-    except (InvalidOperation, ValueError):
+        amount = Decimal(text)
+        cent_amount = amount.quantize(_CENT)
+    except InvalidOperation:
+        return None, "bad"
+    if amount != cent_amount:
+        return None, "bad"
+    cents = int(cent_amount * 100)
+    if not _SQLITE_INT_MIN <= cents <= _SQLITE_INT_MAX:
         return None, "bad"
     return cents, "ok"
 
