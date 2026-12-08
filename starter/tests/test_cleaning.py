@@ -1,0 +1,56 @@
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from kbqa.cleaning import build_clean_db, open_readonly
+
+
+def create_pos_db(
+    path: Path,
+    sales: list[tuple[str, str, str, str, str, str, str]],
+    *,
+    store_id: str = "S01",
+    product_ids: tuple[str, ...] = ("P01", "P02"),
+) -> None:
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE stores (store_id TEXT, store_name TEXT, category TEXT, district TEXT);
+            CREATE TABLE products (product_id TEXT, product_name TEXT,
+                                   product_category TEXT, unit_price REAL);
+            CREATE TABLE sales (order_id TEXT, date TEXT, store_id TEXT, product_id TEXT,
+                                qty TEXT, amount TEXT, payment TEXT);
+        """)
+        db.execute("INSERT INTO stores VALUES (?, '测试门店', '餐饮', '浦东')", (store_id,))
+        db.executemany(
+            "INSERT INTO products VALUES (?, '测试商品', '餐品', 38)",
+            [(product_id,) for product_id in product_ids],
+        )
+        db.executemany("INSERT INTO sales VALUES (?, ?, ?, ?, ?, ?, ?)", sales)
+        db.commit()
+
+
+def test_rebuild_deduplicates_normalised_rows_without_losing_order_items(tmp_path):
+    source = tmp_path / "pos.db"
+    target = tmp_path / "clean.db"
+    create_pos_db(source, [
+        ("ORD1", "2026/7/25", " s01 ", " p01 ", "1", " ¥38.00 ", "现金"),
+        ("ORD1", "25-07-2026", "S01", "P01", "1", "38.00", "现金"),
+        ("ORD1", "2026-07-25", "S01", "P02", "1", "20.00", "现金"),
+        ("ORD1", "2026-07-26", "S01", "P01", "1", "-38.00", "现金"),
+    ])
+
+    report = build_clean_db(source, target)
+
+    assert report.removed["6_duplicate_row"] == 1
+    assert report.kept_sales_rows == 2
+    assert report.kept_refund_rows == 1
+    with closing(open_readonly(target)) as db:
+        rows = db.execute("""
+            SELECT order_id, date, product_id, amount_cents, is_refund
+            FROM sales_clean ORDER BY date, product_id
+        """).fetchall()
+    assert [tuple(row) for row in rows] == [
+        ("ORD1", "2026-07-25", "P01", 3800, 0),
+        ("ORD1", "2026-07-25", "P02", 2000, 0),
+        ("ORD1", "2026-07-26", "P01", -3800, 1),
+    ]
