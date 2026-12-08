@@ -92,3 +92,125 @@ starter/kbqa/loader.py 的 SUPPORTED_SUFFIXES 原先只有 .md 和 .markdown,而
 FAILED tests/test_index.py::test_index_includes_numbered_non_markdown_documents[plain-text] - AssertionError: assert 'KB-100' in {}
 FAILED tests/test_index.py::test_index_includes_numbered_non_markdown_documents[html] - AssertionError: assert 'KB-100' in {}
 ```
+
+## BUG-004
+### 现象
+report.md 报告中，health 期望 18168 实际 17839 差了 329
+
+### 假设
+make rebuild 清洗数据时，清洗报告如下
+```json
+{
+  "raw_rows": 18506,
+  "removed": {
+    "1_unparseable_date": 8,
+    "2_empty_amount": 150,
+    "3_qty_le_zero": 30,
+    "4_store_not_in_stores": 10,
+    "5_product_not_in_products": 40,
+    "6_duplicate_row": 429,
+    "note_unparseable_amount": 0
+  },
+  "kept_rows": 17839,
+  "kept_sales_rows": 17802,
+  "kept_refund_rows": 37
+}
+```
+因重复抛弃的有 429 猜测时重复判断逻辑出错
+
+### 验证
+找到去重逻辑
+根据 KB-001 ，"关于第 6 条要特别说明：只有订单号、日期、门店、商品、数量、金额、支付方式这七个字段规范化之后**完全一致**的行，才算重复行。"
+
+用同订单的两件商品、一条完全重复明细和一条次日退款重建。预期删除 1 条，修复前删除 3 条。
+
+### 根因
+`clean_rows()` 构造了七字段元组，但判断重复和记录已见明细时都只用了 `order_id`。
+
+### 修复
+提交 `7fbcb81`。按七字段元组判断和记录重复，保留同订单下有差异的明细。
+
+### 回归测试
+`test_rebuild_deduplicates_normalised_rows_without_losing_order_items` 修复前报 `assert 3 == 1`，修复后通过。对仓库的 POS 数据执行 `make rebuild` 后，真正重复的明细为 100 条，保留 18,168 条，其中销售 18,086 条、退款 82 条。
+
+## BUG-005
+### 现象
+数量 `1.9` 被截成 `1` 并入库。数量为 `Infinity` 或超出 SQLite 整数范围时，重建抛出 `OverflowError`。
+
+### 假设
+数量解析在确认值为整数且可入库之前就转换成了 Python 整数。
+
+### 验证
+分别导入 `1.9`、`Infinity` 和 `9223372036854775808`，每份数据另有一条数量为 `2.0` 的正常明细。
+
+### 根因
+`parse_qty()` 直接使用 `int(Decimal(text))`，会截断小数。无穷值在转换时抛异常，超范围的整数在 SQLite 写入时抛异常。
+
+### 修复
+提交 `e054801`。先检查数量是否有限、属于 SQLite 整数范围且没有小数部分，再转整数。异常数量沿用现有剔除桶。
+
+### 回归测试
+`test_rebuild_excludes_quantities_that_cannot_be_stored_as_integers` 的 3 个用例修复前均失败，修复后均通过。正常值 `2.0` 以整数 `2` 入库。
+
+## BUG-006
+### 现象
+金额 `1 2.00` 和 `12¥.00` 都被解释成 12 元，`1.004` 被舍入成 1 元。无穷值或超出 SQLite 整数范围的金额会中止重建。
+
+### 假设
+金额解析删除了数字内部的字符，并在检查能否精确表示为分之前取整。
+
+### 验证
+用上述三种金额、`Infinity` 和超出 SQLite 整数范围的金额重建，对照合法金额 `-¥38.00` 和 `¥38.000`。
+
+### 根因
+`parse_amount()` 用 `translate()` 删除任意位置的空白和货币符号，再用 `to_integral_value()` 将金额舍入到分。
+
+### 修复
+提交 `eea934c`。只处理首尾空白和金额前缀，校验数字格式。需要舍入或超出 SQLite 整数范围的金额记入现有的不可解析金额计数。
+
+### 回归测试
+`test_rebuild_excludes_amounts_that_cannot_be_parsed_as_exact_cents` 的 5 个用例修复前均失败，修复后均通过。两条合法金额分别以 `-3800` 和 `3800` 分入库。
+
+## BUG-007
+### 现象
+日期 `2026-7-5` 和 `5-7-2026` 都能通过清洗。
+
+### 假设
+连字符日期的解析允许月和日使用一位数字。
+
+### 验证
+分别导入这两种日期，再用手册允许的 `2026/7/5` 做对照。
+
+### 根因
+`parse_date()` 用于 `YYYY-MM-DD` 和 `DD-MM-YYYY` 的正则都将月和日设置为一到两位。
+
+### 修复
+提交 `d338b28`。按手册格式要求，连字符格式的月和日为两位，斜杠格式仍接受一位月和日。
+
+### 回归测试
+`test_rebuild_requires_two_digit_days_and_months_in_hyphenated_dates` 的 2 个用例修复前均报 `assert 0 == 1`，修复后均通过。对照行仍以 `2026-07-05` 入库。
+
+## BUG-008
+### 现象
+维表编号含小写或首尾空白时，交易明细通过校验并入库，但清洗库里关联不到门店或商品。
+
+### 假设
+用来校验的维表 ID 已规范化，写入维表的 ID 仍是源值。
+
+### 验证
+用门店 ID ` s01`、商品 ID `p01 ` 和一条 `S01`、`P01` 明细重建。明细保留，但关联出的门店名和商品名都是 `NULL`。
+
+### 根因
+`build_clean_db()` 用规范化后的 ID 集合检查外键，写入门店和商品维表时用了未经规范化的行。
+
+### 修复
+提交 `8a3aa54`。写入维表和校验明细使用同一套规范化 ID。维表 ID 规范化后发生冲突时，在替换清洗库前报出维表和冲突 ID。
+
+### 回归测试
+`test_rebuild_uses_matching_normalised_ids_in_sales_and_dimensions` 修复前关联不到门店和商品，修复后通过。`test_rebuild_preserves_existing_database_on_dimension_id_collision` 验证冲突报错时保留上一次清洗库。
+
+在独立工作树验证，`make test` 通过 34 项，评测器测试通过 106 项，另有 36 个子测试通过。`make rebuild` 的产物经查询确认无七字段重复明细，也无无法关联维表的明细。
+
+### AI 用法
+关于 BUG-004 ~ BUG-008 。根据 report.md 报告的 health 期望 18168 实际 17839 差了 329，判断对 POS 的数据清洗有问题。
+提示词：“排查数据清洗相关逻辑，根据 KB-001 ，排查 规范化和剔除的代码逻辑是否符合 KB-001要求” 给到codex gpt6.2 sol medium，找到4-8的 BUG后修复。
