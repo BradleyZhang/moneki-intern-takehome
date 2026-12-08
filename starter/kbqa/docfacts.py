@@ -235,6 +235,9 @@ class DocFacts:
 
     def cite(self, doc_id: str, quote: str) -> Optional[dict]:
         quote = quote.strip()
+        if self.index.docs_meta.get(doc_id, {}).get("format") == "html" and quote.startswith("|"):
+            start, end = self.store.locate(doc_id, quote.replace("|", " "), 0)
+            quote = self.slice_quote(doc_id, start, end)
         if not quote or not self.verbatim(doc_id, quote):
             return None
         return {"doc_id": doc_id, "quote": quote}

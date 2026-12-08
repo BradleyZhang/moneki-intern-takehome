@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from kbqa.docfacts import DocFacts
 from kbqa.index import load_index
 
 
@@ -62,3 +63,48 @@ def test_index_includes_numbered_non_markdown_documents(tmp_path, suffix, body):
         chunk["doc_id"] == "KB-100" and "周末营业时间延长。" in chunk["source_text"]
         for chunk in payload["chunks"]
     )
+
+
+def test_html_faq_preserves_question_boundaries_after_cache_reload(tmp_path):
+    document = tmp_path / "KB-100_faq.html"
+    document.write_text(
+        '<head><title>门店 FAQ</title></head><body><header>网站页眉</header><main>'
+        '<h1>常见问题</h1><div><h2>怎么开发票？</h2>'
+        '<p>请在小程序<strong>开具电子发票</strong>。</p></div>'
+        '<div><h2>可以预订吗？</h2><p>聚餐可以电话预订。</p></div>'
+        '<p hidden>内部占位文字</p></main></body>',
+        encoding="utf-8",
+    )
+    cache = tmp_path / ".cache" / "index.json"
+    load_index(tmp_path, cache)
+    index = load_index(tmp_path, cache)
+
+    chunks = index.chunks_of("KB-100")
+    invoice = next((chunk for chunk in chunks if chunk.heading.endswith(" > 怎么开发票？")), None)
+    booking = next((chunk for chunk in chunks if chunk.heading.endswith(" > 可以预订吗？")), None)
+    assert invoice is not None
+    assert booking is not None
+    assert "开具电子发票" in invoice.text
+    assert "电话预订" in booking.text
+    assert "电话预订" not in invoice.text
+    assert "网站页眉" not in index.texts["KB-100"]
+    assert "内部占位文字" not in index.texts["KB-100"]
+    quote = "请在小程序开具电子发票。"
+    assert DocFacts(index).cite("KB-100", quote) == {"doc_id": "KB-100", "quote": quote}
+
+
+def test_html_table_preserves_column_labels_and_cites_visible_row(tmp_path):
+    document = tmp_path / "KB-100_table.html"
+    document.write_text(
+        "<body><h1>办理时限</h1><table><tr><th>项目</th><th>时限</th></tr>"
+        "<tr><td>发票</td><td>24 小时</td></tr></table></body>",
+        encoding="utf-8",
+    )
+    index = load_index(tmp_path, tmp_path / ".cache" / "index.json")
+    facts = DocFacts(index)
+    rows = [unit for unit in facts.units("KB-100") if unit.kind == "table"]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.header == ["项目", "时限"]
+    assert facts.render("KB-100", row.text) == "发票：时限 24 小时。"
+    assert facts.cite("KB-100", row.text) == {"doc_id": "KB-100", "quote": "发票 24 小时"}

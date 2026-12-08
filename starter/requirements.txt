@@ -1,4 +1,6 @@
+beautifulsoup4
 fastapi
 uvicorn
 httpx
+markdownify==1.2.4
 pytest

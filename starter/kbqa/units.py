@@ -114,6 +114,7 @@ class UnitIndex:
         seen: set[str] = set()
         cursor = 0
         index = self.index
+        fmt = index.docs_meta.get(doc_id, {}).get("format", "md")
         headings: set[str] = set()
         for chunk in index.chunks_of(doc_id):
             headings.update(part.strip() for part in chunk.heading.split(" > ") if part.strip())
@@ -135,11 +136,11 @@ class UnitIndex:
                         continue
                     seen.add(stripped)
                     unit = Unit(stripped, context | header_tokens, "table", chunk.table_header, doc_id)
-                    unit.start, unit.end = self.locate(doc_id, stripped, cursor)
+                    source_row = stripped.replace("|", " ") if fmt == "html" else stripped
+                    unit.start, unit.end = self.locate(doc_id, source_row, cursor)
                     cursor = max(cursor, unit.end)
                     units.append(unit)
                 continue
-            fmt = index.docs_meta.get(doc_id, {}).get("format", "md")
             for line_id, line in enumerate(_lines_of(chunk.source_text, fmt)):
                 for sentence in split_sentences(line):
                     text = sentence.strip().lstrip("#").strip()

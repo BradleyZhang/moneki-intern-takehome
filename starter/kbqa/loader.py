@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html as html_module
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -10,6 +9,9 @@ from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
+
+from bs4 import BeautifulSoup
+from markdownify import MarkdownConverter
 
 SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", ".html"}
 
@@ -50,6 +52,7 @@ class Document:
     stores_explicit: bool = False
     updated_at: Optional[date] = None
     warnings: list[str] = field(default_factory=list)
+    markdown: Optional[str] = None
 
     @property
     def estimates_only(self) -> bool:
@@ -79,11 +82,7 @@ class Document:
 
 
 class _VisibleText(HTMLParser):
-    """只留可见正文，脚本、样式、导航这些标签里的内容不要。"""
-
-    #: 这些标签的内容不是可见正文。`meta`、`link` 是空元素，没有结束标签，
-    #: 所以不能用它们加减深度，否则计数永远回不到 0，正文会整篇丢掉。
-    SKIP = {"script", "style", "head", "title", "nav", "footer"}
+    """提取已清理 HTML 的正文，保留段落和表格行的边界。"""
     BLOCK = {
         "p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6",
         "section", "header", "table", "ul", "ol", "article",
@@ -92,38 +91,22 @@ class _VisibleText(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
-        self._skip_depth = 0
-        self.title = ""
-        self._in_title = False
 
     def handle_starttag(self, tag, attrs):
-        if tag == "title":
-            self._in_title = True
-        if tag in self.SKIP:
-            self._skip_depth += 1
-        elif tag in self.BLOCK:
+        if tag in self.BLOCK:
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
-        if tag == "title":
-            self._in_title = False
-        if tag in self.SKIP and self._skip_depth:
-            self._skip_depth -= 1
-        elif tag in self.BLOCK:
+        if tag in self.BLOCK:
             self.parts.append("\n")
+        elif tag in {"th", "td"}:
+            self.parts.append(" ")
 
     def handle_data(self, data):
-        if self._in_title:
-            self.title += data.strip()
-            return
-        if self._skip_depth == 0 and data.strip():
-            self.parts.append(re.sub(r"[ \t]+", " ", data.strip()))
+        self.parts.append(re.sub(r"[ \t\r\n\f]+", " ", data))
 
     def text(self) -> str:
-        joined = "".join(
-            part if part == "\n" else part + " " for part in self.parts
-        )
-        lines = [line.strip() for line in joined.split("\n")]
+        lines = [line.strip() for line in "".join(self.parts).split("\n")]
         return "\n".join(line for line in lines if line)
 
 
@@ -227,13 +210,25 @@ def load_document(path: Path) -> Optional[Document]:
     fmt = {".md": "md", ".markdown": "md", ".txt": "txt"}.get(suffix, "html")
 
     meta: dict = {}
+    markdown = None
     if fmt == "md":
         meta, text = parse_front_matter(text)
     elif fmt == "html":
+        soup = BeautifulSoup(text, "html.parser")
+        html_title = soup.title.get_text(strip=True) if soup.title else ""
+        body = soup.select_one("main") or soup.body or soup
+        for node in body.select("head, title, script, style, nav, footer, template, [hidden]"):
+            if node.parent is not None:
+                node.decompose()
+        markdown = MarkdownConverter(
+            heading_style="ATX",
+            strip=["a", "b", "strong", "em", "i", "u", "s", "del", "code"],
+            escape_asterisks=False,
+            escape_underscores=False,
+        ).convert_soup(body)
         parser = _VisibleText()
-        parser.feed(text)
+        parser.feed(str(body))
         parser.close()
-        html_title = html_module.unescape(parser.title)
         text = parser.text()
         meta = {"title": html_title.split("-")[0].strip() or html_title}
 
@@ -261,6 +256,7 @@ def load_document(path: Path) -> Optional[Document]:
         stores_explicit=bool(declared),
         updated_at=_as_date(meta.get("updated_at")),
         warnings=warnings,
+        markdown=markdown,
     )
 
 

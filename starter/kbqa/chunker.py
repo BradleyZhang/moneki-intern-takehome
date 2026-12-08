@@ -153,7 +153,8 @@ def chunk_document(document: Document) -> list[Chunk]:
             emit(piece, "text")
         pending.clear()
 
-    for kind, lines in _blocks(document.text):
+    text = document.markdown if document.markdown is not None else document.text
+    for kind, lines in _blocks(text):
         if kind == "heading":
             flush()
             match = _HEADING.match(lines[0])
