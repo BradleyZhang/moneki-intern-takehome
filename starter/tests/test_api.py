@@ -57,6 +57,73 @@ def test_metrics_summary_bad_date(client):
     assert response.status_code == 400
 
 
+@pytest.fixture
+def summary_client(tmp_path, monkeypatch, create_pos_db):
+    from fastapi.testclient import TestClient
+
+    from kbqa import server
+    from kbqa.config import Settings
+
+    create_pos_db(tmp_path / "pos.db", [
+        ("ORD1", "2026-06-17", "S01", "P01", "1", "38.00", "现金"),
+        ("ORD1", "2026-06-17", "S01", "P02", "2", "9.00", "现金"),
+        ("ORD2", "2026-06-17", "S01", "P01", "1", "5.01", "现金"),
+        ("ORD3", "2026-06-17", "S01", "P02", "1", "-10.00", "现金"),
+        ("ORD4", "2026-06-17", "S01", "P01", "3", "0.00", "现金"),
+        ("ORD1", "2026-06-18", "S01", "P01", "1", "-38.00", "现金"),
+    ])
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("VAR_DIR", str(tmp_path / "var"))
+    monkeypatch.setattr(Settings, "index_path", property(lambda _: tmp_path / "index.json"))
+    monkeypatch.setattr(server, "_service", None)
+
+    return TestClient(server.app)
+
+
+def test_metrics_summary_counts_refunds_on_the_refund_date(summary_client):
+    response = summary_client.get(
+        "/api/metrics/summary",
+        params={
+            "start": "2026-06-18",
+            "end": "2026-06-18",
+            "store_id": " s01 ",
+            "product_id": "p01",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "start": "2026-06-18",
+        "end": "2026-06-18",
+        "store_id": " s01 ",
+        "product_id": "p01",
+        "net_revenue": -38.0,
+        "refund_amount": 38.0,
+        "orders": 0,
+        "aov": None,
+        "qty": -1,
+    }
+
+
+def test_metrics_summary_counts_each_sales_order_once_for_aov(summary_client):
+    response = summary_client.get(
+        "/api/metrics/summary", params={"start": "2026-06-17", "end": "2026-06-17"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "start": "2026-06-17",
+        "end": "2026-06-17",
+        "store_id": None,
+        "product_id": None,
+        "net_revenue": 42.01,
+        "refund_amount": 10.0,
+        "orders": 2,
+        "aov": 21.01,
+        "qty": 3,
+    }
+
+
 def test_metrics_daily_ok(client):
     response = client.get(
         "/api/metrics/daily", params={"start": "2026-06-08", "end": "2026-06-12"}

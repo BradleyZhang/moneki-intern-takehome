@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,34 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 FAKE_TEXT = "退款政策 v2 > 三、时限：外卖订单在订单送达后 24 小时内可以申请退款。"
+
+
+@pytest.fixture
+def create_pos_db():
+    def create(
+        path: Path,
+        sales: list[tuple[str, str, str, str, str, str, str]],
+        *,
+        store_id: str = "S01",
+        product_ids: tuple[str, ...] = ("P01", "P02"),
+    ) -> None:
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE stores (store_id TEXT, store_name TEXT, category TEXT, district TEXT);
+                CREATE TABLE products (product_id TEXT, product_name TEXT,
+                                       product_category TEXT, unit_price REAL);
+                CREATE TABLE sales (order_id TEXT, date TEXT, store_id TEXT, product_id TEXT,
+                                    qty TEXT, amount TEXT, payment TEXT);
+            """)
+            db.execute("INSERT INTO stores VALUES (?, '测试门店', '餐饮', '浦东')", (store_id,))
+            db.executemany(
+                "INSERT INTO products VALUES (?, '测试商品', '餐品', 38)",
+                [(product_id,) for product_id in product_ids],
+            )
+            db.executemany("INSERT INTO sales VALUES (?, ?, ?, ?, ?, ?, ?)", sales)
+            db.commit()
+
+    return create
 
 
 @pytest.fixture(scope="session")
