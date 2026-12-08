@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 
@@ -11,6 +13,33 @@ def test_health_ok(client):
     body = response.json()
     assert body["status"] == "ok"
     assert body["llm_mode"] == "mock"
+
+
+def test_health_counts_indexed_documents(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from kbqa import server
+    from kbqa.config import Settings
+    from kbqa.index import load_index
+
+    kb_dir = tmp_path / "knowledge_base"
+    kb_dir.mkdir()
+    (kb_dir / "KB-001_示例.md").write_text("# 示例\n\n正文。", encoding="utf-8")
+    (kb_dir / "README.md").write_text("# 目录说明", encoding="utf-8")
+    index_path = tmp_path / ".cache" / "index.json"
+    load_index(kb_dir, index_path)
+    cached_docs = json.loads(index_path.read_text(encoding="utf-8"))["docs"]
+    assert set(cached_docs) == {"KB-001"}
+
+    monkeypatch.setenv("KB_DIR", str(kb_dir))
+    monkeypatch.setenv("VAR_DIR", str(tmp_path / "var"))
+    monkeypatch.setattr(Settings, "index_path", property(lambda _: index_path))
+    monkeypatch.setattr(server, "_service", None)
+
+    response = TestClient(server.app).get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["kb_docs"] == len(cached_docs)
 
 
 def test_metrics_summary_ok(client):
