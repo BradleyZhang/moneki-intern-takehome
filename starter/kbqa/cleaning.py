@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 #: KB-001 §2.2 接受的三种日期格式。第三种是旧 POS 导出，**日在前**。
-_ISO = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
+_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _SLASH = re.compile(r"^(\d{4})/(\d{1,2})/(\d{1,2})$")
-_DAY_FIRST = re.compile(r"^(\d{1,2})-(\d{1,2})-(\d{4})$")
+_DAY_FIRST = re.compile(r"^(\d{2})-(\d{2})-(\d{4})$")
 
 #: KB-001 §2.3：去掉 `¥` 前缀与首尾空白后按数字解析。
 _CURRENCY_PREFIX = re.compile(r"^([+-]?)[¥￥]\s*")

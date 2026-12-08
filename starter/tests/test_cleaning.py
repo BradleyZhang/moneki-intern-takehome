@@ -96,3 +96,20 @@ def test_rebuild_excludes_amounts_that_cannot_be_parsed_as_exact_cents(tmp_path,
             "SELECT order_id, amount_cents, is_refund FROM sales_clean ORDER BY order_id"
         ).fetchall()
     assert [tuple(row) for row in rows] == [("ORD2", -3800, 1), ("ORD3", 3800, 0)]
+
+
+@pytest.mark.parametrize("invalid_date", ["2026-7-5", "5-7-2026"])
+def test_rebuild_requires_two_digit_days_and_months_in_hyphenated_dates(tmp_path, invalid_date):
+    source = tmp_path / "pos.db"
+    target = tmp_path / "clean.db"
+    create_pos_db(source, [
+        ("ORD1", invalid_date, "S01", "P01", "1", "38.00", "现金"),
+        ("ORD2", "2026/7/5", "S01", "P01", "1", "38.00", "现金"),
+    ])
+
+    report = build_clean_db(source, target)
+
+    assert report.removed["1_unparseable_date"] == 1
+    with closing(open_readonly(target)) as db:
+        rows = db.execute("SELECT order_id, date FROM sales_clean").fetchall()
+    assert [tuple(row) for row in rows] == [("ORD2", "2026-07-05")]
