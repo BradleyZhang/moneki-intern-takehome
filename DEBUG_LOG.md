@@ -66,3 +66,29 @@ E        +  and   '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0c
 
 tests/test_api.py:104: AssertionError
 ```
+
+## BUG-003
+### 现象
+检查 make rebuild 生成的 index.json 时，发现 docs 里缺少知识库中的 TXT 和 HTML 文件。
+
+### 假设
+目录扫描过滤后缀
+索引 txt html 文件失败未报错
+
+### 验证
+AI 排查发现 SUPPORTED_SUFFIXES 后缀白名单只有 md markdown
+
+### 根因
+starter/kbqa/loader.py 的 SUPPORTED_SUFFIXES 原先只有 .md 和 .markdown,而 `knowledge_base_paths()` 按白名单过滤
+
+### 修复
+9a1433f，将 .txt、`.html` 加入白名单，由现有解析逻辑处理
+
+### 回归测试
+新增测试 `test_index_includes_numbered_non_markdown_documents` 
+修复前：
+```bash
+=============================================================== short test summary info ================================================================
+FAILED tests/test_index.py::test_index_includes_numbered_non_markdown_documents[plain-text] - AssertionError: assert 'KB-100' in {}
+FAILED tests/test_index.py::test_index_includes_numbered_non_markdown_documents[html] - AssertionError: assert 'KB-100' in {}
+```
