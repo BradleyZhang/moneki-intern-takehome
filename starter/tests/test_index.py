@@ -37,32 +37,29 @@ def test_cached_index_tracks_knowledge_base_changes(tmp_path):
     assert json.loads(index_path.read_text(encoding="utf-8"))["docs"] == removed.docs_meta
 
 
-@pytest.mark.parametrize(
-    ("suffix", "body"),
-    [
-        ("txt", "门店通知\n\n周末营业时间延长。"),
-        ("html", "<html><head><title>门店通知</title></head>"
-         "<body><p>周末营业时间延长。</p></body></html>"),
-    ],
-    ids=["plain-text", "html"],
-)
-def test_index_includes_numbered_non_markdown_documents(tmp_path, suffix, body):
+@pytest.mark.parametrize("suffix", ["md", "txt", "html"])
+def test_index_preserves_all_chunks_across_formats(tmp_path, suffix):
     kb_dir = tmp_path / "knowledge_base"
     folder = kb_dir / "notices"
     folder.mkdir(parents=True)
     document = folder / f"KB-100_notice.{suffix}"
+    first = "周末营业时间延长。" * 30
+    second = "工作日营业时间照常。" * 30
+    if suffix == "html":
+        body = f"<head><title>门店通知</title></head><body><p>{first}</p><p>{second}</p></body>"
+    else:
+        body = f"门店通知\n\n{first}\n\n{second}"
     document.write_text(body, encoding="utf-8")
     index_path = tmp_path / ".cache" / "index.json"
 
     load_index(kb_dir, index_path)
+    index = load_index(kb_dir, index_path)
 
-    payload = json.loads(index_path.read_text(encoding="utf-8"))
-    assert "KB-100" in payload["docs"]
-    assert payload["docs"]["KB-100"]["format"] == suffix
-    assert any(
-        chunk["doc_id"] == "KB-100" and "周末营业时间延长。" in chunk["source_text"]
-        for chunk in payload["chunks"]
-    )
+    assert index.docs_meta["KB-100"]["format"] == suffix
+    chunks = index.chunks_of("KB-100")
+    assert [chunk.chunk_id for chunk in chunks] == ["KB-100#1", "KB-100#2"]
+    assert first in chunks[0].source_text
+    assert second in chunks[1].source_text
 
 
 def test_html_faq_preserves_question_boundaries_after_cache_reload(tmp_path):

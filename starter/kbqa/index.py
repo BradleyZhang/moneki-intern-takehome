@@ -15,7 +15,7 @@ from .chunker import CHUNKER_VERSION, Chunk, chunk_documents
 from .loader import Document, knowledge_base_paths, load_knowledge_base
 from .tokenizer import TOKENIZER_VERSION, tokenize
 
-INDEX_VERSION = "bm25-4"
+INDEX_VERSION = "bm25-5"
 K1 = 1.5
 B = 0.75
 
@@ -168,12 +168,7 @@ class BM25Index:
 def build_index(kb_dir: Path) -> BM25Index:
     key = content_key(kb_dir)
     documents, warnings = load_knowledge_base(kb_dir)
-    html_docs = {document.doc_id for document in documents if document.fmt == "html"}
-    selected = {}
-    for chunk in chunk_documents(documents):
-        section = chunk.chunk_id if chunk.doc_id in html_docs else ""
-        selected[chunk.doc_id, section] = chunk
-    chunks = list(selected.values())
+    chunks = chunk_documents(documents)
     docs_meta = {document.doc_id: document.meta() for document in documents}
     aliases = build_alias_table(documents)
     texts = {document.doc_id: document.text for document in documents}
