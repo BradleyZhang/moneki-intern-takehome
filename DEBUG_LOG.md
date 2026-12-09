@@ -278,3 +278,25 @@ HTML 在解析时被压成了纯文本，FAQ 的标题层级和表格列信息�
 
 ### AI 用法
 提示词 "引入 `markdownify` 用于解析 HTML，先写测试再引入" ，AI 实现测试和 HTML 解析
+
+## BUG-011
+### 现象
+index.json 中，md 和 txt 每篇只剩一个 chunk
+
+### 假设
+没有 chunk 编号较小的，可能前面的丢失或被覆盖了
+
+### 验证
+AI 排查发现 build_index() 对 md 和 txt 使用 (doc_id, "") 作为键。后面的 chunk 覆盖前面的。
+
+### 根因
+kbqa/index.py:168 build_index() 对 md 和 txt 使用 (doc_id, "") 作为键。后面的 chunk 覆盖前面的。
+
+### 修复
+提交 `04dc0cc` 保留切块器输出的全部片段。
+
+### 回归测试
+- test_index_preserves_all_chunks_across_formats 测试知识库索引在处理不同格式的文档时，能否完整保留文档拆分后的所有 chunk，并且正确记录 chunk 的来源内容和编号。
+
+### AI 用法
+AI 实现测试和保留所有 chunk 的逻辑
