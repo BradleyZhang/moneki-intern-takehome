@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09 08:25:53",
+  "generated_at": "2026-12-09 09:30:16",
   "base_url": "http://localhost:8000",
   "questions_file": "/Users/zzj/code/moneki-intern-takehome/eval/public_questions.jsonl",
   "kb_dir": "/Users/zzj/code/moneki-intern-takehome/knowledge_base",
@@ -8,10 +8,10 @@
   "only": null,
   "total": {
     "points": 22.0,
-    "earned": 16.0,
-    "ratio": 0.7273,
+    "earned": 22.0,
+    "ratio": 1.0,
     "questions": 22,
-    "passed": 16
+    "passed": 22
   },
   "per_category": {
     "metrics": {
@@ -23,10 +23,10 @@
     },
     "retrieval": {
       "points": 15.0,
-      "earned": 9.0,
+      "earned": 15.0,
       "questions": 15,
-      "passed": 9,
-      "ratio": 0.6
+      "passed": 15,
+      "ratio": 1.0
     },
     "health": {
       "points": 1.0,
@@ -37,9 +37,9 @@
     }
   },
   "latency_seconds": {
-    "median": 0.002,
-    "max": 0.01,
-    "total": 0.055
+    "median": 0.006,
+    "max": 0.011,
+    "total": 0.116
   },
   "health": {
     "status": "ok",
@@ -67,7 +67,7 @@
       "kept_sales_rows": 18086,
       "kept_refund_rows": 82
     },
-    "index_key": "b2f801b9ef98",
+    "index_key": "30c9b2302cfb",
     "kb_warnings": [
       "跳过没有 KB 编号的文件：README.md"
     ]
@@ -83,12 +83,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.01,
+      "latency_seconds": 0.011,
       "turns": [
         {
           "question": "GET /api/metrics/summary",
           "passed": true,
-          "latency_seconds": 0.01,
+          "latency_seconds": 0.011,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -335,18 +335,18 @@
       "id": "R01",
       "category": "retrieval",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.002,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "外卖订单多久内可以申请退款",
-          "passed": false,
-          "latency_seconds": 0.002,
+          "passed": true,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-001\", \"KB-003\", \"KB-062\", \"KB-020\", \"KB-021\"]",
+          "answer": "[\"KB-013\", \"KB-061\", \"KB-001\", \"KB-011\", \"KB-020\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -358,18 +358,7 @@
             },
             {
               "name": "gold_all",
-              "passed": false,
-              "expected": [
-                "KB-013"
-              ],
-              "actual": [
-                "KB-001",
-                "KB-003",
-                "KB-062",
-                "KB-020",
-                "KB-021"
-              ],
-              "reason": "top-5 里缺少 KB-013"
+              "passed": true
             }
           ]
         }
@@ -381,16 +370,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.003,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "牛肉poke 含哪些过敏原",
           "passed": true,
-          "latency_seconds": 0.003,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-031\", \"KB-003\", \"KB-050\", \"KB-040\", \"KB-060\"]",
+          "answer": "[\"KB-040\", \"KB-025\", \"KB-023\", \"KB-031\", \"KB-050\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -414,16 +403,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.003,
+      "latency_seconds": 0.005,
       "turns": [
         {
           "question": "Super Souper 周五晚上营业到几点",
           "passed": true,
-          "latency_seconds": 0.003,
+          "latency_seconds": 0.005,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-030\", \"KB-053\", \"KB-062\", \"KB-034\", \"KB-027\"]",
+          "answer": "[\"KB-030\", \"KB-053\", \"KB-062\", \"KB-042\", \"KB-052\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -445,18 +434,18 @@
       "id": "R04",
       "category": "retrieval",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.002,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "三文鱼那次断供供应商赔了多少钱",
-          "passed": false,
-          "latency_seconds": 0.002,
+          "passed": true,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-001\", \"KB-003\", \"KB-062\", \"KB-020\", \"KB-021\"]",
+          "answer": "[\"KB-021\", \"KB-029\", \"KB-041\", \"KB-022\", \"KB-024\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -468,18 +457,7 @@
             },
             {
               "name": "gold_all",
-              "passed": false,
-              "expected": [
-                "KB-022"
-              ],
-              "actual": [
-                "KB-001",
-                "KB-003",
-                "KB-062",
-                "KB-020",
-                "KB-021"
-              ],
-              "reason": "top-5 里缺少 KB-022"
+              "passed": true
             }
           ]
         }
@@ -489,18 +467,18 @@
       "id": "R05",
       "category": "retrieval",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.002,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "发票怎么开",
-          "passed": false,
-          "latency_seconds": 0.002,
+          "passed": true,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-001\", \"KB-003\", \"KB-062\", \"KB-020\", \"KB-021\"]",
+          "answer": "[\"KB-061\", \"KB-053\", \"KB-051\", \"KB-052\", \"KB-034\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -512,18 +490,7 @@
             },
             {
               "name": "gold_all",
-              "passed": false,
-              "expected": [
-                "KB-061"
-              ],
-              "actual": [
-                "KB-001",
-                "KB-003",
-                "KB-062",
-                "KB-020",
-                "KB-021"
-              ],
-              "reason": "top-5 里缺少 KB-061"
+              "passed": true
             }
           ]
         }
@@ -535,16 +502,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.002,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "净营业额怎么算，退款算不算进去",
           "passed": true,
-          "latency_seconds": 0.002,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-001\", \"KB-003\", \"KB-062\", \"KB-020\", \"KB-021\"]",
+          "answer": "[\"KB-001\", \"KB-061\", \"KB-013\", \"KB-060\", \"KB-050\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -568,16 +535,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.003,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "今年 618 牛肉poke 的活动价和目标销量",
           "passed": true,
-          "latency_seconds": 0.003,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-023\", \"KB-024\", \"KB-050\", \"KB-031\", \"KB-003\"]",
+          "answer": "[\"KB-023\", \"KB-024\", \"KB-050\", \"KB-028\", \"KB-025\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -601,16 +568,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.002,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "现在单笔充值 500 送多少",
           "passed": true,
-          "latency_seconds": 0.002,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-011\", \"KB-011\", \"KB-027\", \"KB-001\", \"KB-003\"]",
+          "answer": "[\"KB-011\", \"KB-013\", \"KB-061\", \"KB-027\", \"KB-051\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -634,16 +601,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.002,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "味噌拉面在数据库里叫什么",
           "passed": true,
-          "latency_seconds": 0.002,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-003\", \"KB-040\", \"KB-001\", \"KB-003\", \"KB-062\"]",
+          "answer": "[\"KB-003\", \"KB-030\", \"KB-001\", \"KB-040\", \"KB-041\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -667,16 +634,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.002,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "S04 为什么不卖吞拿鱼三明治了",
           "passed": true,
-          "latency_seconds": 0.002,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-033\", \"KB-042\", \"KB-060\", \"KB-003\", \"KB-029\"]",
+          "answer": "[\"KB-029\", \"KB-033\", \"KB-040\", \"KB-042\", \"KB-041\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -698,18 +665,18 @@
       "id": "R11",
       "category": "retrieval",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.003,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "冷萃乌龙茶首月的目标销量是多少",
-          "passed": false,
-          "latency_seconds": 0.003,
+          "passed": true,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-003\", \"KB-022\", \"KB-022\", \"KB-040\", \"KB-041\"]",
+          "answer": "[\"KB-028\", \"KB-029\", \"KB-022\", \"KB-052\", \"KB-023\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -721,18 +688,7 @@
             },
             {
               "name": "gold_all",
-              "passed": false,
-              "expected": [
-                "KB-028"
-              ],
-              "actual": [
-                "KB-003",
-                "KB-022",
-                "KB-022",
-                "KB-040",
-                "KB-041"
-              ],
-              "reason": "top-5 里缺少 KB-028"
+              "passed": true
             }
           ]
         }
@@ -744,16 +700,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.003,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "S03 六月停业几天，什么原因",
           "passed": true,
-          "latency_seconds": 0.003,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-020\", \"KB-051\", \"KB-032\", \"KB-042\", \"KB-060\"]",
+          "answer": "[\"KB-020\", \"KB-051\", \"KB-032\", \"KB-042\", \"KB-052\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -775,18 +731,18 @@
       "id": "R13",
       "category": "retrieval",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.001,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.008,
       "turns": [
         {
           "question": "台风那天几点提前闭店",
-          "passed": false,
-          "latency_seconds": 0.001,
+          "passed": true,
+          "latency_seconds": 0.008,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-001\", \"KB-003\", \"KB-062\", \"KB-020\", \"KB-021\"]",
+          "answer": "[\"KB-026\", \"KB-053\", \"KB-029\", \"KB-060\", \"KB-042\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -798,19 +754,7 @@
             },
             {
               "name": "gold_any",
-              "passed": false,
-              "expected": [
-                "KB-026",
-                "KB-053"
-              ],
-              "actual": [
-                "KB-001",
-                "KB-003",
-                "KB-062",
-                "KB-020",
-                "KB-021"
-              ],
-              "reason": "top-5 里一个金标文档都没有"
+              "passed": true
             }
           ]
         }
@@ -822,16 +766,16 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.003,
+      "latency_seconds": 0.005,
       "turns": [
         {
           "question": "S05 那天为什么只能收现金",
           "passed": true,
-          "latency_seconds": 0.003,
+          "latency_seconds": 0.005,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-027\", \"KB-034\", \"KB-052\", \"KB-042\", \"KB-060\"]",
+          "answer": "[\"KB-027\", \"KB-052\", \"KB-034\", \"KB-025\", \"KB-050\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -853,18 +797,18 @@
       "id": "R15",
       "category": "retrieval",
       "points": 1.0,
-      "earned": 0.0,
-      "passed": false,
-      "latency_seconds": 0.001,
+      "earned": 1.0,
+      "passed": true,
+      "latency_seconds": 0.005,
       "turns": [
         {
           "question": "员工折扣几折，能不能和活动叠加",
-          "passed": false,
-          "latency_seconds": 0.001,
+          "passed": true,
+          "latency_seconds": 0.005,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
-          "answer": "[\"KB-001\", \"KB-003\", \"KB-062\", \"KB-020\", \"KB-021\"]",
+          "answer": "[\"KB-014\", \"KB-024\", \"KB-023\", \"KB-001\", \"KB-060\"]",
           "checks": [
             {
               "name": "results_shape",
@@ -876,18 +820,7 @@
             },
             {
               "name": "gold_all",
-              "passed": false,
-              "expected": [
-                "KB-014"
-              ],
-              "actual": [
-                "KB-001",
-                "KB-003",
-                "KB-062",
-                "KB-020",
-                "KB-021"
-              ],
-              "reason": "top-5 里缺少 KB-014"
+              "passed": true
             }
           ]
         }
@@ -899,12 +832,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.001,
+      "latency_seconds": 0.002,
       "turns": [
         {
           "question": "GET /api/health",
           "passed": true,
-          "latency_seconds": 0.001,
+          "latency_seconds": 0.002,
           "answer_type": null,
           "citations": [],
           "trace_id": null,

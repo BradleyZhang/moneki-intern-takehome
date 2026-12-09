@@ -300,3 +300,39 @@ kbqa/index.py:168 build_index() 对 md 和 txt 使用 (doc_id, "") 作为键。�
 
 ### AI 用法
 AI 实现测试和保留所有 chunk 的逻辑
+
+## BUG-011
+## 现象
+POST /api/retrieve ，query 为“外卖订单多久内可以申请退款”。得到的结果都是 score 为0的
+
+但 query 为“牛肉poke 含哪些过敏原”时，结果正常，score 大于0
+
+### 假设
+中文分词有问题
+
+### 验证
+query 为”白汤拉面含哪些过敏原" 类似 牛肉poke 提问，但纯中文，返回结果 score 都为0。
+
+### 根因
+kbqa/tokenizer normalise() ，分词纯按空白切词
+
+### 修复
+提交 `f2db3cb`。新增中文分析器。汉字片段使用 jieba 的搜索引擎模式，英文沿用现有的归一化和空白切词。
+
+### 回归测试
+- 新增 test_tokenizer.py 中三测试，测试分词
+- 新增 test_retrieve_scores_unspaced_chinese_query() 测试对中文查询
+
+### AI 用法
+"新增 chinese 分析器，底层用 jieba 分词的搜索引擎模式，并增加回归测试
+规则：
+对英文走现有流程，对中文走新增的 chinese 分析器
+验收：
+POST /api/retrieve 的query 为“白汤拉面含哪些过敏原" 后结果的score 不都为0
+
+请先核对源码。能查清的项目事实自行核对；如果规则与现有业务约定冲突，
+或必须扩大修改范围，请说明具体问题，再确认处理方式。
+完成后说明修改内容、实际验证结果和仍未验证的部分。
+检查失败时按上述规则定位原因，不要放宽规则来让测试通过。"
+
+如上提示词实现
