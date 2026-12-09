@@ -138,6 +138,41 @@ def test_retrieve_ok(client):
     assert isinstance(response.json()["results"], list)
 
 
+@pytest.mark.parametrize(
+    ("query", "document_text"),
+    [
+        ("白汤拉面含哪些过敏原", "# 过敏原清单\n\n白汤拉面含小麦和大豆。"),
+        ("外卖订单多久内可以申请退款", "# 退款规则\n\n外卖订单送达后可在两天内申请退款。"),
+    ],
+)
+def test_retrieve_scores_unspaced_chinese_query(
+    tmp_path, monkeypatch, create_pos_db, query, document_text
+):
+    from fastapi.testclient import TestClient
+
+    from kbqa import server
+    from kbqa.config import Settings
+
+    kb_dir = tmp_path / "knowledge_base"
+    kb_dir.mkdir()
+    expected_doc = "KB-900"
+    (kb_dir / f"{expected_doc}_fixture.md").write_text(document_text, encoding="utf-8")
+    create_pos_db(tmp_path / "pos.db", [])
+    monkeypatch.setenv("KB_DIR", str(kb_dir))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("VAR_DIR", str(tmp_path / "var"))
+    monkeypatch.setattr(Settings, "index_path", property(lambda _: tmp_path / "index.json"))
+    monkeypatch.setattr(server, "_service", None)
+
+    response = TestClient(server.app).post("/api/retrieve", json={"query": query})
+
+    assert response.status_code == 200
+    assert any(
+        hit["doc_id"] == expected_doc and hit["score"] > 0
+        for hit in response.json()["results"]
+    )
+
+
 def test_data_quality_ok(client):
     response = client.get("/api/data_quality")
     assert response.status_code == 200

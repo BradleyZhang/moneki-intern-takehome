@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
 import sys
 from contextlib import closing
@@ -50,16 +49,13 @@ def create_pos_db():
 
 @pytest.fixture(scope="session")
 def client(tmp_path_factory):
-    os.environ["VAR_DIR"] = str(tmp_path_factory.mktemp("var"))
-    for key in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"):
-        os.environ.pop(key, None)
-
     from fastapi.testclient import TestClient
 
     from kbqa import retriever as retriever_module
     from kbqa import server
+    from kbqa.config import Settings
 
-    def fake_search(self, query, top_k=5, **kwargs):
+    def fake_search(query, top_k=5, **kwargs):
         hit = retriever_module.Hit(
             doc_id="KB-013",
             chunk_id="KB-013#1",
@@ -77,5 +73,12 @@ def client(tmp_path_factory):
             coverage=1.0,
         )
 
-    retriever_module.Retriever.search = fake_search
-    return TestClient(server.app)
+    workspace = tmp_path_factory.mktemp("api-smoke")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("VAR_DIR", str(workspace / "var"))
+        for key in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"):
+            patch.delenv(key, raising=False)
+        patch.setattr(Settings, "index_path", property(lambda _: workspace / "index.json"))
+        patch.setattr(server, "_service", None)
+        patch.setattr(server.service().retriever, "search", fake_search)
+        yield TestClient(server.app)

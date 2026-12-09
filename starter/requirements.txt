@@ -2,5 +2,6 @@ beautifulsoup4
 fastapi
 uvicorn
 httpx
+jieba==0.42.1
 markdownify==1.2.4
 pytest
