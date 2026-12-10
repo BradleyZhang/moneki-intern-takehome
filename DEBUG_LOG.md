@@ -1,3 +1,52 @@
+# 第二轮日志
+## BUG-101
+```
+第一轮复测里有一道检索题没过：检索“鲑鱼波奇饭有没有芝麻”，前 5 条里应有 KB-040，你的服务返回的是 KB-003、KB-031、KB-021、KB-060、KB-001。这一条用原有的知识库就能复现。
+```
+我在提交 `9f5ba6a` 用原知识库跑
+```bash
+curl -X POST http://localhost:8000/api/retrieve \
+-H "Content-Type: application/json" \
+-d '{"query":"鲑鱼波奇饭有没有芝麻"}'
+```
+返回 KB-003#3, KB-031#5, KB-021#1, KB-060#2, KB-040#2,
+在最后能返回 KB-040 ，但毕竟排名最末，大概不稳定
+
+总之先搁置
+
+## BUG-102
+### 复现
+往 clean.db 里 insert 一条 amount 为 0 的数据后请求 /api/health ，valid_sales_rows 加一。(之后 make rebuild 重新构建 clean.db)
+
+### 现象
+数据中 amount 为 0 的也算进了健康检查的 valid_sales_rows，不符合 API_CONTRACT 的“`valid_sales_rows`：按 KB-001 清洗后保留的明细行数（销售行 + 退款行）。”
+
+### 假设
+直接统计了clean.db 中 sales_clean 的行数
+
+### 验证
+在库里搜索 valid_sales_rows 找到对应逻辑
+
+### 根因
+根因`kbqa/tool.py`的`DataTools.valid_sales_rows()`直接统计行数，没有排除 amount 为0的行
+
+### 修复
+提交 `5654590` 在计数查询中添加 WHERE amount_cents < 0 OR amount_cents > 0。
+
+### 回归测试
+新增 test_health_counts_only_nonzero_sales_rows 修复前的实际失败输出如下。
+```
+>       assert response.json()["valid_sales_rows"] == 5
+E       assert 6 == 5
+
+tests/test_api.py:89: AssertionError
+```
+
+### AI 用法
+根因锁定，修复自己来的，AI 补一下测试
+
+---
+# 第一轮日志
 ## BUG-001
 ### 现象 
 尝试 `/api/health` 时发现 `kb_docs` 是 36 , `tree` 了一下发现 `kmowledge_base` 目录下总共36个文件，和 API_CONTRACT 不符。
