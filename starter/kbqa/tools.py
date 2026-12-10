@@ -70,7 +70,10 @@ class DataTools:
         return json.loads(row[0]) if row else {}
 
     def valid_sales_rows(self) -> int:
-        return int(self.conn.execute("SELECT COUNT(*) FROM sales_clean").fetchone()[0])
+        row = self.conn.execute(
+            "SELECT COUNT(*) FROM sales_clean WHERE amount_cents < 0 OR amount_cents > 0"
+        ).fetchone()
+        return int(row[0])
 
     def stores(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM stores ORDER BY store_id")]

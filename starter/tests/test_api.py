@@ -80,6 +80,13 @@ def summary_client(tmp_path, monkeypatch, create_pos_db):
     return TestClient(server.app)
 
 
+def test_health_counts_only_nonzero_sales_rows(summary_client):
+    response = summary_client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["valid_sales_rows"] == 5
+
+
 def test_metrics_summary_counts_refunds_on_the_refund_date(summary_client):
     response = summary_client.get(
         "/api/metrics/summary",
