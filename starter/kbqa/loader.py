@@ -233,9 +233,15 @@ def load_document(path: Path) -> Optional[Document]:
         meta = {"title": html_title.split("-")[0].strip() or html_title}
 
     match = _DOC_ID.match(path.name)
-    doc_id = str(meta.get("doc_id") or (match.group(1) if match else "")).strip()
-    if not doc_id:
+    if not match:
         return None
+    doc_id = match.group(1)
+    declared_doc_id = str(meta.get("doc_id") or "").strip()
+    if declared_doc_id and declared_doc_id != doc_id:
+        warnings.append(
+            "文件头 doc_id 与文件名编号不一致：%s 声明 %s，使用 %s"
+            % (path.name, declared_doc_id, doc_id)
+        )
 
     declared = meta.get("stores")
     stores = declared or _sorted_unique(_STORE_CODE.findall(text))
@@ -293,6 +299,7 @@ def load_knowledge_base(kb_dir: Path) -> tuple[list[Document], list[str]]:
         if document is None:
             warnings.append("跳过没有 KB 编号的文件：%s" % path.name)
             continue
+        warnings.extend(document.warnings)
         if document.doc_id in seen:
             warnings.append(
                 "doc_id 重复：%s 同时出现在 %s 与 %s"
@@ -300,6 +307,5 @@ def load_knowledge_base(kb_dir: Path) -> tuple[list[Document], list[str]]:
             )
             continue
         seen[document.doc_id] = path
-        warnings.extend(document.warnings)
         documents.append(document)
     return documents, warnings

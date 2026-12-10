@@ -1,9 +1,55 @@
 import json
+from datetime import date
 
 import pytest
 
 from kbqa.docfacts import DocFacts
-from kbqa.index import load_index
+from kbqa.index import content_key, load_index
+from kbqa.retriever import Retriever
+
+
+def test_index_uses_filename_id_when_front_matter_conflicts(tmp_path):
+    document = tmp_path / "KB-100.md"
+    document.write_text(
+        "---\ndoc_id: KB-111\ntitle: 指标口径手册 v3\n---\n\n罕见字罕见字\n",
+        encoding="utf-8",
+    )
+    cache = tmp_path / ".cache" / "index.json"
+    load_index(tmp_path, cache)
+    index = load_index(tmp_path, cache)
+
+    hit, = Retriever(index, date(2026, 9, 1)).search("罕见字罕见字", top_k=1).hits
+    assert (hit.doc_id, hit.chunk_id) == ("KB-100", "KB-100#1")
+    assert set(index.docs_meta) == set(index.texts) == {"KB-100"}
+    assert index.docs_meta["KB-100"]["doc_id"] == "KB-100"
+
+
+def test_index_persists_front_matter_id_conflict_warning(tmp_path):
+    (tmp_path / "KB-100.md").write_text("---\ndoc_id: KB-111\n---\n\n正文", encoding="utf-8")
+    (tmp_path / "README.md").write_text("---\ndoc_id: KB-200\n---\n\n说明", encoding="utf-8")
+    cache = tmp_path / ".cache" / "index.json"
+
+    initial = load_index(tmp_path, cache)
+    cached = load_index(tmp_path, cache)
+
+    assert set(initial.docs_meta) == {"KB-100"}
+    assert initial.warnings == cached.warnings == [
+        "文件头 doc_id 与文件名编号不一致：KB-100.md 声明 KB-111，使用 KB-100",
+        "跳过没有 KB 编号的文件：README.md",
+    ]
+
+
+def test_index_rebuilds_bm25_5_cache(tmp_path):
+    (tmp_path / "KB-100.md").write_text("---\ndoc_id: KB-111\n---\n\n正文", encoding="utf-8")
+    cache = tmp_path / "index.json"
+    # Keep the key current to exercise the version check independently.
+    legacy = {"version": "bm25-5", "key": content_key(tmp_path), "docs": {}, "chunks": []}
+    cache.write_text(json.dumps(legacy), encoding="utf-8")
+
+    index = load_index(tmp_path, cache)
+
+    assert set(index.docs_meta) == {"KB-100"}
+    assert json.loads(cache.read_text(encoding="utf-8"))["version"] != "bm25-5"
 
 
 def test_cached_index_tracks_knowledge_base_changes(tmp_path):
