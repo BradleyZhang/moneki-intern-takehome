@@ -15,11 +15,11 @@ curl -X POST http://localhost:8000/api/retrieve \
 总之先搁置
 
 ## BUG-102
-### 复现
-往 clean.db 里 insert 一条 amount 为 0 的数据后请求 /api/health ，valid_sales_rows 加一。(之后 make rebuild 重新构建 clean.db)
-
 ### 现象
 数据中 amount 为 0 的也算进了健康检查的 valid_sales_rows，不符合 API_CONTRACT 的“`valid_sales_rows`：按 KB-001 清洗后保留的明细行数（销售行 + 退款行）。”
+
+### 复现
+往 clean.db 里 insert 一条 amount 为 0 的数据后请求 /api/health ，valid_sales_rows 加一。(之后 make rebuild 重新构建 clean.db)
 
 ### 假设
 直接统计了clean.db 中 sales_clean 的行数
@@ -44,6 +44,66 @@ tests/test_api.py:89: AssertionError
 
 ### AI 用法
 根因锁定，修复自己来的，AI 补一下测试
+
+
+## BUG-103
+### 现象
+对文件名 KB 编号和文件头中 doc_id 不同的情况，检索命中时，返回文件头的 doc_id ，和 API_CONTACT 不符。
+
+### 复现
+在 knowledge_base 临时增加 KB-100.md 内容为
+```md
+---
+doc_id: KB-111
+title: 指标口径手册 v3
+type: 手册
+status: 现行
+effective_from: 2026-05-01
+updated_at: 2026-05-01
+---
+
+罕见字罕见字
+```
+```bash
+curl -s -X POST http://localhost:8000/api/retrieve \
+-H "Content-Type: application/json" \
+-d '{"query":"罕见字罕见字","top_k":1}'|jq
+{
+  "results": [
+    {
+      "doc_id": "KB-111",
+      "chunk_id": "KB-111#1",
+      "score": 31.9925,
+      "text": "指标口径手册 v3\n罕见字罕见字"
+    }
+  ]
+}
+```
+
+预期为文件名的 KB-100，实际为文件头 doc_id 
+
+### 假设
+索引时，doc_id 直接按文件头的来了，没有检查文件名和文件头不符合的情况
+
+### 验证
+AI 排查发现 loader 原先优先采用文件头的 doc_id，索引和切块沿用了这个值
+
+### 根因
+`kbqa/loader.py` `load_document()`。loader 原先优先采用文件头的 doc_id，索引和切块沿用了这个值。
+
+### 修复
+提交 `1a2ba57` 。统一从文件名提取 KB 编号，并增加文件名和文件头的冲突告警。
+
+### 回归测试
+`test_index_uses_filename_id_when_front_matter_conflicts` 修复前	`AssertionError: assert ('KB-111', 'KB-111#1') == ('KB-100', 'KB-100#1')`
+
+`test_index_persists_front_matter_id_conflict_warning`	测试冲突告警
+
+### AI 用法
+AI 排查根因，修复写测试。
+
+AI 写测试直接用我之前例子的 "罕见字罕见字" 填充在测试内的 KB 文件了，我让他改为长串连续字母避免增加罕见性。
+
 
 ---
 # 第一轮日志
