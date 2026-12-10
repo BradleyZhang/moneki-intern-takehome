@@ -1,26 +1,30 @@
 ## BUG-001
 ### 现象 
-尝试 /api/health 时发现 kb_docs 是 36 ,tree 了一下 kmowledge_base 总共36个文件，和 API_CONTRACT 不符。
+尝试 `/api/health` 时发现 `kb_docs` 是 36 , `tree` 了一下发现 `kmowledge_base` 目录下总共36个文件，和 API_CONTRACT 不符。
 看了一下 index.json docs 实际只有 25 个条目
 
 ### 假设
 kb_docs 是直接统计 knowledge_base 中的文件数
 
 ### 验证
-不 rebuil ，往 knowledge_base 中添加 tmp.txt 后直接重新请求，返回的 kb_docs 加一
+往 knowledge_base 中添加 tmp.txt 后不 rebuild 直接重新请求，返回的 kb_docs 加一
 
 ### 根因
 kbqa/service.py:70 kb_docs 直接统计 `kb_dir` 下文件数
 
 ### 修复	
-commit 6754d75，改用 len(self.index.docs_meta) 统计当前索引。
+commit `6754d75`，改用 len(self.index.docs_meta) 统计当前索引。
 
 ### 回归测试
 `test_api.py`新增 `test_health_counts_indexed_documents` 修复前报 `AssertionError: assert 2 == 1` 修复后通过
 
+### AI用法
+提示词："排查 /api/health 接口返回的 kb_docs 为 36 的原因。"
+AI 发现根因的所在行。
+
 ## BUG-002
 ### 现象
-make rebuild 失效
+make rebuild 失效。
 修改 knowledge_base ，比如新增 KB-100_tmp.md 后 make rebuild 后 index.json 无变更。只有在删除 .cache/inex.json 后 make rebuild 才会变更
 
 ### 假设
@@ -34,68 +38,49 @@ $ make rebuild
 索引完成：25 篇文档，25 个片段，缓存键 8651fac326e2
 告警：跳过没有 KB 编号的文件：README.md
 ```
-显示缓存键，可能有缓存机制
+显示说有缓存键，可能有缓存机制
 
 ### 验证
-AI 排查 make rebuild 失效原因,发现 kbqa/index.py 的 `load_index()`  """缓存命中就直接用，内容对不上就重建。"""
+AI 排查 make rebuild 失效原因,发现 kbqa/index.py 的 `load_index()`  缓存命中就直接用，内容对不上就重建。
 
 ### 根因
 kbqa/index.py 的 `content_key()` 中缓冲键只取决于索引、切块和分词的版本号，无法感知 knowledge_base 目录下内容变化
 
 ### 修复
-commit  3271bbe 。缓存键包含知识库文件的相对路径和内容。新增、修改、重命名或删除受支持的文件后会 make rebuild 会更新索引
+commit `3271bbe` 。缓存键包含知识库文件的相对路径和内容。新增、修改、重命名或删除受支持的文件后会 make rebuild 会更新索引
 
 ### 回归测试
 新增测试 `test_cached_index_tracks_knowledge_base_changes`。
-修复前
-```bash
-    def test_cached_index_tracks_knowledge_base_changes(tmp_path):
-        kb_dir = tmp_path / "knowledge_base"
-        kb_dir.mkdir()
-        (kb_dir / "KB-001_existing.md").write_text("# Existing\n\nBaseline.", encoding="utf-8")
-        index_path = tmp_path / ".cache" / "index.json"
-        initial = load_index(kb_dir, index_path)
-    
-        document = kb_dir / "KB-100_tmp.md"
-        document.write_text("# New\n\nFirst version.", encoding="utf-8")
-        added = load_index(kb_dir, index_path)
->       assert added.key != initial.key
-E       AssertionError: assert '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' != '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21'
-E        +  where '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' = <kbqa.index.BM25Index object at 0x109bc2bd0>.key
-E        +  and   '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' = <kbqa.index.BM25Index object at 0x10a3890d0>.key
-
-tests/test_api.py:104: AssertionError
-```
 
 ## BUG-003
 ### 现象
 检查 make rebuild 生成的 index.json 时，发现 docs 里缺少知识库中的 TXT 和 HTML 文件。
 
 ### 假设
-目录扫描过滤后缀
-索引 txt html 文件失败未报错
+- 目录扫描过滤后缀
+- 索引 txt html 文件失败未报错
 
 ### 验证
 AI 排查发现 SUPPORTED_SUFFIXES 后缀白名单只有 md markdown
 
 ### 根因
-starter/kbqa/loader.py 的 SUPPORTED_SUFFIXES 原先只有 .md 和 .markdown,而 `knowledge_base_paths()` 按白名单过滤
+`starter/kbqa/loader.py` 的 `SUPPORTED_SUFFIXES` 原先只有 .md 和 .markdown,而 `knowledge_base_paths()` 按白名单过滤
 
 ### 修复
-9a1433f，将 .txt、`.html` 加入白名单，由现有解析逻辑处理
+提交 `9a1433f`，将 .txt、`.html` 加入白名单，由现有解析逻辑处理
 
 ### 回归测试
 新增测试 `test_index_includes_numbered_non_markdown_documents` 
 修复前：
 ```bash
-=============================================================== short test summary info ================================================================
+============= short test summary info ==============
 FAILED tests/test_index.py::test_index_includes_numbered_non_markdown_documents[plain-text] - AssertionError: assert 'KB-100' in {}
 FAILED tests/test_index.py::test_index_includes_numbered_non_markdown_documents[html] - AssertionError: assert 'KB-100' in {}
 ```
 
 ## BUG-004
 ### 现象
-report.md 报告中，health 期望 18168 实际 17839 差了 329
+report.md 报告中，health 的问题期望 18168 实际 17839 差了 329
 
 ### 假设
 make rebuild 清洗数据时，清洗报告如下
@@ -116,22 +101,25 @@ make rebuild 清洗数据时，清洗报告如下
   "kept_refund_rows": 37
 }
 ```
-因重复抛弃的有 429 猜测时重复判断逻辑出错
+因重复而抛弃的有 429 ,猜测是重复判断逻辑出错
 
 ### 验证
-找到去重逻辑
+找到去重逻辑。
 根据 KB-001 ，"关于第 6 条要特别说明：只有订单号、日期、门店、商品、数量、金额、支付方式这七个字段规范化之后**完全一致**的行，才算重复行。"
-
-用同订单的两件商品、一条完全重复明细和一条次日退款重建。预期删除 1 条，修复前删除 3 条。
+AI 发现代码中的判断逻辑和如上不符。
 
 ### 根因
-`clean_rows()` 构造了七字段元组，但判断重复和记录已见明细时都只用了 `order_id`。
+`kbqa/cleaning.py` 的 `clean_rows()` 判断重复和记录已见明细时都只用了 `order_id`。
 
 ### 修复
 提交 `7fbcb81`。按七字段元组判断和记录重复，保留同订单下有差异的明细。
 
 ### 回归测试
-`test_rebuild_deduplicates_normalised_rows_without_losing_order_items` 修复前报 `assert 3 == 1`，修复后通过。对仓库的 POS 数据执行 `make rebuild` 后，真正重复的明细为 100 条，保留 18,168 条，其中销售 18,086 条、退款 82 条。
+新增`test_rebuild_deduplicates_normalised_rows_without_losing_order_items` 修复前报 `assert 3 == 1`，修复后通过。
+
+### AI 用法
+关于 BUG-004 ~ BUG-008 。根据 report.md 报告的 health 期望 18168 实际 17839 差了 329，判断对 POS 的数据清洗有问题。
+提示词：“排查数据清洗相关逻辑，根据 KB-001 ，排查 '规范化'和'剔除'的代码逻辑是否符合 KB-001要求” 给到codex gpt6.2 sol medium，找到 BUG4-8的 BUG并修复。
 
 ## BUG-005
 ### 现象
@@ -144,7 +132,7 @@ make rebuild 清洗数据时，清洗报告如下
 分别导入 `1.9`、`Infinity` 和 `9223372036854775808`，每份数据另有一条数量为 `2.0` 的正常明细。
 
 ### 根因
-`parse_qty()` 直接使用 `int(Decimal(text))`，会截断小数。无穷值在转换时抛异常，超范围的整数在 SQLite 写入时抛异常。
+`kbqa/cleaning.py` 的 `parse_qty()` 直接使用 `int(Decimal(text))`，会截断小数。无穷值在转换时抛异常，超范围的整数在 SQLite 写入时抛异常。
 
 ### 修复
 提交 `e054801`。先检查数量是否有限、属于 SQLite 整数范围且没有小数部分，再转整数。异常数量沿用现有剔除桶。
@@ -163,7 +151,7 @@ make rebuild 清洗数据时，清洗报告如下
 用上述三种金额、`Infinity` 和超出 SQLite 整数范围的金额重建，对照合法金额 `-¥38.00` 和 `¥38.000`。
 
 ### 根因
-`parse_amount()` 用 `translate()` 删除任意位置的空白和货币符号，再用 `to_integral_value()` 将金额舍入到分。
+`kbqa/cleaning.py`的`parse_amount()` 用 `translate()` 删除任意位置的空白和货币符号，再用 `to_integral_value()` 将金额舍入到分。
 
 ### 修复
 提交 `eea934c`。只处理首尾空白和金额前缀，校验数字格式。需要舍入或超出 SQLite 整数范围的金额记入现有的不可解析金额计数。
@@ -173,7 +161,7 @@ make rebuild 清洗数据时，清洗报告如下
 
 ## BUG-007
 ### 现象
-日期 `2026-7-5` 和 `5-7-2026` 都能通过清洗。
+日期 `2026-7-5` 和 `5-7-2026` 都能通过清洗。 不符合 KB-001 的“`date` 接受三种格式，`YYYY-MM-DD`、`YYYY/M/D`、`DD-MM-YYYY`。”
 
 ### 假设
 连字符日期的解析允许月和日使用一位数字。
@@ -182,7 +170,7 @@ make rebuild 清洗数据时，清洗报告如下
 分别导入这两种日期，再用手册允许的 `2026/7/5` 做对照。
 
 ### 根因
-`parse_date()` 用于 `YYYY-MM-DD` 和 `DD-MM-YYYY` 的正则都将月和日设置为一到两位。
+`kbqa/cleaning.py`的`parse_date()` 用于 `YYYY-MM-DD` 和 `DD-MM-YYYY` 的正则都将月和日设置为一到两位。
 
 ### 修复
 提交 `d338b28`。按手册格式要求，连字符格式的月和日为两位，斜杠格式仍接受一位月和日。
@@ -211,13 +199,10 @@ make rebuild 清洗数据时，清洗报告如下
 
 在独立工作树验证，`make test` 通过 34 项，评测器测试通过 106 项，另有 36 个子测试通过。`make rebuild` 的产物经查询确认无七字段重复明细，也无无法关联维表的明细。
 
-### AI 用法
-关于 BUG-004 ~ BUG-008 。根据 report.md 报告的 health 期望 18168 实际 17839 差了 329，判断对 POS 的数据清洗有问题。
-提示词：“排查数据清洗相关逻辑，根据 KB-001 ，排查 规范化和剔除的代码逻辑是否符合 KB-001要求” 给到codex gpt6.2 sol medium，找到4-8的 BUG后修复。
 
 ## BUG-009
 ### 现象
-以 M01 为例 summary 的输出和预期不符
+以 punlic_question 的 M01 为例, summary 的输出和预期不符
 
 ### 假设
 - clean 的数据仍不符合预期
@@ -227,17 +212,32 @@ make rebuild 清洗数据时，清洗报告如下
 按 KB-001 直接汇总 M01 区间内清洗后的金额。
 
 ```sql
+-- starter/var/clean.db
+-- net_revenue
 SELECT SUM(amount_cents)
 FROM sales_clean
 WHERE date BETWEEN '2026-06-01' AND '2026-06-30';
-```
+-- 15771700
 
-清洗表算出 15,771,700 分，与预期的 157,717 元一致。
-修复前接口返回 158,428 元，退款金额为 0 元，订单数为 4,343 单。预期退款金额为 711 元，订单数为 4,286 单。
-所以数据没问题，问题在代码逻辑
+-- refund_amount
+select -SUM(amount_cents)
+FROM sales_clean
+WHERE 
+    date BETWEEN '2026-06-01' AND '2026-06-30' 
+and amount_cents<0;
+-- 71100
+
+-- orders
+SELECT count( DISTINCT order_id)
+FROM sales_clean
+WHERE     date BETWEEN '2026-06-01' AND '2026-06-30' 
+and amount_cents>0;
+-- 4286
+```
+在 clean.db 执行如上 SQL 后发现结果都符合预期，判断清洗后的数据没问题，问题在 summary 接口下的代码逻辑。
 
 ### 根因
-`DataTools.query_metrics()` 在 SQL 中过滤了退款行，退款金额又固定为 0，导致净营业额和销量都漏减退款。`COUNT(*)` 把同一订单的多条销售明细重复计单，也导致客单价的分母错误。
+`kbqa/tools.py`的`DataTools.query_metrics()` 在 SQL 中过滤了退款行，退款金额又固定为 0，导致净营业额和销量都漏减退款。`COUNT(*)` 把同一订单的多条销售明细重复计单，也导致客单价的分母错误。
 
 ### 修复
 提交 `f766ad6`。在筛选后的明细中汇总净额和退款金额，正金额销售行按 `order_id` 去重，销量按销售件数减退款件数。退款按退款行自己的日期归属。客单价用净营业额除以有效订单数，四舍五入到两位，没有有效订单时返回 `null`。
@@ -248,21 +248,22 @@ WHERE date BETWEEN '2026-06-01' AND '2026-06-30';
 
 ### AI 用法
 提示词 "梳理 GET /api/metrics/summary 的核心链路逻辑，罗列与 KB-001 的差异" 了解当前代码逻辑。
-提示词 "按照 KB-001 的 '指标定义' 修复 summary 接口的实现，先写测试再修复"
+提示词 "按照 KB-001 的 '指标定义' 修复 summary 接口的实现，先写测试再修复" 修复该BUG
 
 ## BUG-010
 ### 现象
 html 解析丢失结构信息。
 index.json 中 texts 的 KB-061 （原为 html），在 texts 中内容为
 ```
-  "KB-061": "合味餐饮\n常见问题 FAQ\n最后更新：2026-03-01  |  维护：总部市场部  |  适用范围：Super Souper、Makai Poke、Juicy Bao Bao、Arigato Sando、Super Tetsudo 五家门店\n怎么开发票？\n发票 小程序\n发票在小程序“我的订单”里自助开具。找到对应订单点“开发票”，填抬头和税号后提交，电子发票会发到填写的邮箱，通常几分钟内到，最长不超过 24 小时。\n门店不提供纸质发票，也不代开。订单超过 90 天的无法自助开具，请联系客服处理。\n可以带宠物进店吗？\n宠物 就餐规则\n宠物仅限户外座位，室内区域不能带宠物进入，导盲犬等工作犬除外。\n在户外座位请给宠物牵绳，不要让宠物上椅子和桌面。部分门店没有户外座位，具体以门店现场为准。\n店里有 Wi-Fi 吗？密码是多少？\nWi-Fi\n五家门店都有免费 Wi-Fi。Wi-Fi 密码见小票底部，每张小票上都会印，密码会定期更换，以最新一张小票为准。\n没有小票的话可以问店员。网络由商场或运营商提供，高峰时段速度可能受影响。\n你们上了哪些外卖平台？\n外卖\n外卖平台为美团与饿了么，五家门店都已上线。除此之外还可以在小程序里下自营外卖单。\n平台上的活动和优惠由平台规则决定，可能和门店、小程序不一致，以下单时页面显示的为准。\n可以预订座位吗？\n预订\n小桌不接受预订，到店取号。8 人以上的聚餐可以提前一天电话预订，由门店安排拼桌，门店电话见“门店”页面。\n东西落在店里了怎么办？\n失物\n请尽快联系门店。拾到的物品由门店登记保管 7 天，贵重物品会交商场服务台或就近派出所，领取时需要说明物品特征。\n可以用会员储值余额在外卖平台付款吗？\n会员\n不可以。第三方外卖平台的订单只能用平台自己的支付方式，会员储值余额可以在门店堂食、自提和小程序自营外卖使用。"
+  "KB-061": "合味餐饮\n常见问题 FAQ\n最后更新：2026-03-01  |  维护：总部市场部  |  适用范围：Super Souper、Makai Poke、Juicy Bao Bao、Arigato Sando、Super Tetsudo 五家门店\n怎么开发票？\n发票 小程序\n发票在小程序“我的订单”里自助开具。找到对应订单点“开发票”，填抬头和税号后提交，电子发票会发到填写的邮箱，通常几分钟....（后面省略）
 ```
 
 ### 假设
 HTML 在解析时被压成了纯文本，FAQ 的标题层级和表格列信息在切块前已经丢失。
 
 ### 验证
-在 `KB-061` 中，HTML 源码有 7 个问题标题，解析后的正文只有普通文本行。切块器生成了 3 个普通片段，缓存只保留最后一个。「怎么开发票？」仍可在全文中找到，但对应片段未入索引。
+在 `KB-061` 中，HTML 源码有 7 个问题标题，解析后的正文只有普通文本行。
+AI 发现切块器生成了 3 个普通片段，但缓存只保留最后一个。
 
 ### 根因
 - `starter/kbqa/loader.py:99-127` 把标题、段落和表格行都处理成换行，再去掉空行。第 232-237 行将提取后的纯文本交给下游。
@@ -270,7 +271,7 @@ HTML 在解析时被压成了纯文本，FAQ 的标题层级和表格列信息�
 - `starter/kbqa/index.py:171` 用 `doc_id` 作字典键。同篇文档的后续片段覆盖前面的片段，`KB-061` 的三块最终只剩 `#3`。
 
 ### 修复
-提交 `decdf01`。提取 HTML 正文并移除页内噪声，用 `markdownify` 的 ATX 标题格式生成切块输入，同时保存可见正文用于引用核对。为同一篇 HTML 保留所有切块，表格引用回到可见原文行，并将索引版本提升为 `bm25-4`。
+提交 `decdf01`。提取 HTML 正文并移除页内噪声，用 `markdownify` 的 ATX 标题格式生成切块输入。同时保存可见正文用于引用核对。
 
 ### 回归测试
 - `test_html_faq_preserves_question_boundaries_after_cache_reload` 修复前找不到第一个问题的独立片段，修复后两组问答都可在缓存 rebuild 后定位。
@@ -290,7 +291,7 @@ index.json 中，md 和 txt 每篇只剩一个 chunk
 AI 排查发现 build_index() 对 md 和 txt 使用 (doc_id, "") 作为键。后面的 chunk 覆盖前面的。
 
 ### 根因
-kbqa/index.py:168 build_index() 对 md 和 txt 使用 (doc_id, "") 作为键。后面的 chunk 覆盖前面的。
+`kbqa/index.py`的 `build_index()` 对 md 和 txt 使用 (doc_id, "") 作为键。后面的 chunk 覆盖前面的。
 
 ### 修复
 提交 `04dc0cc` 保留切块器输出的全部片段。
@@ -301,7 +302,7 @@ kbqa/index.py:168 build_index() 对 md 和 txt 使用 (doc_id, "") 作为键。�
 ### AI 用法
 AI 实现测试和保留所有 chunk 的逻辑
 
-## BUG-011
+## BUG-012
 ## 现象
 POST /api/retrieve ，query 为“外卖订单多久内可以申请退款”。得到的结果都是 score 为0的
 
@@ -324,7 +325,9 @@ kbqa/tokenizer normalise() ，分词纯按空白切词
 - 新增 test_retrieve_scores_unspaced_chinese_query() 测试对中文查询
 
 ### AI 用法
-"新增 chinese 分析器，底层用 jieba 分词的搜索引擎模式，并增加回归测试
+提示词
+```
+新增 chinese 分析器，底层用 jieba 分词的搜索引擎模式，并增加回归测试
 规则：
 对英文走现有流程，对中文走新增的 chinese 分析器
 验收：
@@ -334,5 +337,12 @@ POST /api/retrieve 的query 为“白汤拉面含哪些过敏原" 后结果的sc
 或必须扩大修改范围，请说明具体问题，再确认处理方式。
 完成后说明修改内容、实际验证结果和仍未验证的部分。
 检查失败时按上述规则定位原因，不要放宽规则来让测试通过。"
-
+```
 如上提示词实现
+
+第一次实现后，看新增的测试代码时发现 AI 把 KB-013 直接写进了预期结果。追问它来自哪里，确认测试是否依赖 knowledge_base 目录下文件，要求解耦改用临时知识库和测试自建文档。AI 改好后，我更改 knowledge_base 目录名后再跑测试，全绿判断不再依赖 knowledge_base。 
+
+## AI 用法
+每个 BUG 的具体 AI 用法写在对应 BUG 下，这里总结整体的 AI 用法
+
+我使用 Codex（主要是 GPT‑6.2 Sol）了解项目技术栈和解决的问题、梳理各接口功能核心链路逻辑，协助定位问题、实现修复并补充回归测试。

@@ -2,7 +2,7 @@
 
 - 服务地址：`http://localhost:8000`
 - 题库：`/Users/zzj/code/moneki-intern-takehome/eval/public_questions.jsonl`
-- 生成时间：2026-12-09 09:30:16
+- 生成时间：2026-12-09 18:06:29
 - 知识库：载入 35 份文档（用于 quote 逐字校验）
 
 ## 总分
@@ -71,7 +71,7 @@
 | M06 | metrics | 1.00 | 1.00 | 0.00 |
 | R01 | retrieval | 1.00 | 1.00 | 0.01 |
 | R02 | retrieval | 1.00 | 1.00 | 0.01 |
-| R03 | retrieval | 1.00 | 1.00 | 0.01 |
+| R03 | retrieval | 1.00 | 1.00 | 0.00 |
 | R04 | retrieval | 1.00 | 1.00 | 0.01 |
 | R05 | retrieval | 1.00 | 1.00 | 0.01 |
 | R06 | retrieval | 1.00 | 1.00 | 0.01 |

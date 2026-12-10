@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09 09:30:16",
+  "generated_at": "2026-12-09 18:06:29",
   "base_url": "http://localhost:8000",
   "questions_file": "/Users/zzj/code/moneki-intern-takehome/eval/public_questions.jsonl",
   "kb_dir": "/Users/zzj/code/moneki-intern-takehome/knowledge_base",
@@ -38,8 +38,8 @@
   },
   "latency_seconds": {
     "median": 0.006,
-    "max": 0.011,
-    "total": 0.116
+    "max": 0.008,
+    "total": 0.114
   },
   "health": {
     "status": "ok",
@@ -83,12 +83,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.011,
+      "latency_seconds": 0.008,
       "turns": [
         {
           "question": "GET /api/metrics/summary",
           "passed": true,
-          "latency_seconds": 0.011,
+          "latency_seconds": 0.008,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -337,12 +337,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.006,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "外卖订单多久内可以申请退款",
           "passed": true,
-          "latency_seconds": 0.006,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -370,12 +370,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.006,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "牛肉poke 含哪些过敏原",
           "passed": true,
-          "latency_seconds": 0.006,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -403,12 +403,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.005,
+      "latency_seconds": 0.004,
       "turns": [
         {
           "question": "Super Souper 周五晚上营业到几点",
           "passed": true,
-          "latency_seconds": 0.005,
+          "latency_seconds": 0.004,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -436,12 +436,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.006,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "三文鱼那次断供供应商赔了多少钱",
           "passed": true,
-          "latency_seconds": 0.006,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -469,12 +469,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.007,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "发票怎么开",
           "passed": true,
-          "latency_seconds": 0.007,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -502,12 +502,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.007,
+      "latency_seconds": 0.008,
       "turns": [
         {
           "question": "净营业额怎么算，退款算不算进去",
           "passed": true,
-          "latency_seconds": 0.007,
+          "latency_seconds": 0.008,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -568,12 +568,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.006,
+      "latency_seconds": 0.005,
       "turns": [
         {
           "question": "现在单笔充值 500 送多少",
           "passed": true,
-          "latency_seconds": 0.006,
+          "latency_seconds": 0.005,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -733,12 +733,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.008,
+      "latency_seconds": 0.007,
       "turns": [
         {
           "question": "台风那天几点提前闭店",
           "passed": true,
-          "latency_seconds": 0.008,
+          "latency_seconds": 0.007,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
@@ -766,12 +766,12 @@
       "points": 1.0,
       "earned": 1.0,
       "passed": true,
-      "latency_seconds": 0.005,
+      "latency_seconds": 0.006,
       "turns": [
         {
           "question": "S05 那天为什么只能收现金",
           "passed": true,
-          "latency_seconds": 0.005,
+          "latency_seconds": 0.006,
           "answer_type": null,
           "citations": [],
           "trace_id": null,
