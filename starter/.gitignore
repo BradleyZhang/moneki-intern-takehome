@@ -3,4 +3,3 @@ var/
 __pycache__/
 *.pyc
 .pytest_cache/
-/.cache/userdict.txt

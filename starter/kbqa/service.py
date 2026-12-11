@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import asdict
 from typing import Any, Optional
 
 from .answerer import Answerer
@@ -84,7 +85,7 @@ class Service:
     def metrics_daily(self, start: str, end: str, store_id=None, product_id=None) -> dict:
         return self.tools.daily_metrics(start, end, store_id, product_id)
 
-    def retrieve(self, query: str, top_k: int = 5) -> dict:
+    def retrieve(self, query: str, top_k: int = 5, *, debug: bool = False) -> dict:
         """契约 §4：片段够就恰好给 top_k 条，不够才少给。
 
         `top_k` 大于索引里的片段总数时按总数封顶——这正是契约允许少给的那种情况。
@@ -99,8 +100,19 @@ class Service:
             as_of=time_spec.as_of,
             historical=False if time_spec.windows else None,
             pad_with_excluded=True,
+            debug=debug,
         )
-        return {"results": [hit.as_result() for hit in result.hits]}
+        payload = {"results": [hit.as_result() for hit in result.hits]}
+        if result.debug is not None:
+            payload["debug"] = {
+                **result.debug,
+                "parsed_time": {
+                    **asdict(time_spec),
+                    "as_of": time_spec.as_of.isoformat() if time_spec.as_of else None,
+                },
+                "requested_top_k": top_k,
+            }
+        return payload
 
     # -- 工具执行（live 模式下由模型驱动） ---------------------------------------
 

@@ -168,6 +168,98 @@ def test_retrieve_ok(client):
     assert isinstance(response.json()["results"], list)
 
 
+def test_debug_retrieve_matches_results_and_explains_top_candidates(
+    tmp_path, monkeypatch, create_pos_db,
+):
+    from fastapi.testclient import TestClient
+
+    from kbqa import server
+    from kbqa.config import Settings
+
+    kb_dir = tmp_path / "knowledge_base"
+    kb_dir.mkdir()
+    (kb_dir / "KB-100_refund.md").write_text(
+        "# Refund\n\nRefund refund refund.\n\n## Refund options\n\nRefund refund refund.",
+        encoding="utf-8",
+    )
+    (kb_dir / "KB-101_aliases.md").write_text(
+        "# Aliases\n\n| canonical | alias |\n| --- | --- |\n| reimbursement | refund |\n",
+        encoding="utf-8",
+    )
+    for number in range(102, 115):
+        (kb_dir / f"KB-{number}_policy.md").write_text(
+            "# Policy\n\nReimbursement terms and requirements apply after each qualifying order.",
+            encoding="utf-8",
+        )
+    (kb_dir / "KB-115_unmatched.md").write_text("# Parking\n\nGarage opens at noon.", encoding="utf-8")
+    create_pos_db(tmp_path / "pos.db", [])
+    monkeypatch.setenv("KB_DIR", str(kb_dir))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("VAR_DIR", str(tmp_path / "var"))
+    monkeypatch.setattr(Settings, "index_path", property(lambda _: tmp_path / "index.json"))
+    monkeypatch.setattr(server, "_service", None)
+    client = TestClient(server.app)
+
+    query = "  refund zzzqqq  "
+    payload = {"query": query}
+    standard = client.post("/api/retrieve", json=payload)
+    response = client.post("/debug/retrieve", json=payload)
+    assert response.status_code == standard.status_code == 200
+    body = response.json()
+    debug = body.pop("debug")
+    assert body == standard.json()
+    assert len(body["results"]) == 5
+    assert debug["query"] == query.strip()
+    assert debug["term_weights"]["refund"] == 1.0
+    assert debug["terms_outside_index"] == ["zzzqqq"]
+    assert debug["alias_concepts"] == [{"canonical": "reimbursement", "variants": ["reimbursement", "refund"]}]
+
+    returned = debug["candidates"][:5]
+    omitted = debug["candidates"][5:]
+    assert [entry["result_rank"] for entry in returned] == list(range(1, 6))
+    assert [entry["chunk_id"] for entry in returned] == [hit["chunk_id"] for hit in body["results"]]
+    assert [round(entry["score"], 4) for entry in returned] == [hit["score"] for hit in body["results"]]
+    assert len(omitted) == 10
+    assert all(entry["result_rank"] is None for entry in omitted)
+    assert {entry["selection"] for entry in omitted} == {"doc_limit", "top_k_cutoff"}
+
+    full_payload = {"query": query, "top_k": 100}
+    full_response = client.post("/debug/retrieve", json=full_payload)
+    assert full_response.status_code == 200
+    full_body = full_response.json()
+    assert full_body["results"] == client.post("/api/retrieve", json=full_payload).json()["results"]
+    full_candidates = full_body["debug"]["candidates"]
+    returned_ids = {entry["chunk_id"] for entry in returned}
+    expected_omitted = sorted(
+        (entry for entry in full_candidates if entry["score_rank"] and entry["chunk_id"] not in returned_ids),
+        key=lambda entry: entry["score_rank"],
+    )[:10]
+    assert [entry["chunk_id"] for entry in omitted] == [entry["chunk_id"] for entry in expected_omitted]
+    assert {entry["selection"] for entry in full_candidates} == {
+        "ranked", "padded_doc_limit", "padded_no_match",
+    }
+
+    for entry in debug["candidates"]:
+        parts = entry["score_breakdown"]
+        assert entry["score"] == (
+            (parts["query_bm25"] + parts["alias_score"] + parts["doc_prior"])
+            * parts["metadata_multiplier"] * parts["history_multiplier"]
+        )
+        assert parts["alias_score"] == sum(match["score"] for match in parts["alias_matches"])
+    best = returned[0]["score_breakdown"]
+    assert best["doc_prior_chunk_id"] == returned[0]["chunk_id"]
+    assert best["query_matches"][0]["term"] == "refund"
+    assert best["alias_matches"][0]["variant"] == "refund"
+
+
+def test_debug_retrieve_matches_validation(client):
+    payload = {"query": "退款", "top_k": 0}
+    standard = client.post("/api/retrieve", json=payload)
+    debug = client.post("/debug/retrieve", json=payload)
+    assert debug.status_code == standard.status_code == 422
+    assert debug.json() == standard.json()
+
+
 @pytest.mark.parametrize(
     ("query", "document_text"),
     [
@@ -269,13 +361,26 @@ def test_retrieve_filters_policy_versions_by_query_date(
     monkeypatch.setattr(server, "_service", None)
 
     client = TestClient(server.app)
-    response = client.post("/api/retrieve", json={"query": query, "top_k": 5})
+    payload = {"query": query, "top_k": 5}
+    response = client.post("/api/retrieve", json=payload)
 
     assert response.status_code == 200
     doc_ids = [hit["doc_id"] for hit in response.json()["results"]]
     assert len(doc_ids) == 5
     assert expected_doc in doc_ids
     assert excluded_doc not in doc_ids
+
+    debug_response = client.post("/debug/retrieve", json=payload)
+    assert debug_response.status_code == 200
+    debug_body = debug_response.json()
+    assert debug_body["results"] == response.json()["results"]
+    debug = debug_body["debug"]
+    assert debug["effective_parameters"]["historical"] == (excluded_doc is None)
+    assert {record["doc_id"] for record in debug["excluded_documents"]} == (
+        {excluded_doc} if excluded_doc else set()
+    )
+    if debug["parsed_time"]["windows"]:
+        assert debug["effective_parameters"]["as_of"] == debug["parsed_time"]["as_of"]
 
     chunk_count = client.get("/api/health").json()["kb_chunks"]
     full_response = client.post(
@@ -290,6 +395,11 @@ def test_retrieve_filters_policy_versions_by_query_date(
     if excluded_doc:
         assert hits[-1]["doc_id"] == excluded_doc
         assert hits[-1]["score"] == 0
+        full_debug = client.post(
+            "/debug/retrieve", json={"query": query, "top_k": chunk_count + 1}
+        ).json()
+        assert full_debug["results"] == hits
+        assert full_debug["debug"]["candidates"][-1]["selection"] == "padded_excluded"
 
 
 def test_data_quality_ok(client):

@@ -125,7 +125,11 @@ class BM25Index:
         return math.log(1 + (n - df + 0.5) / (df + 0.5))
 
     def score_terms(
-        self, weights: dict[str, float], allowed: Optional[set[int]] = None
+        self,
+        weights: dict[str, float],
+        allowed: Optional[set[int]] = None,
+        *,
+        contributions: Optional[dict[int, list[tuple[str, float]]]] = None,
     ) -> dict[int, float]:
         """返回 {块下标: 分数}。`allowed` 是元数据过滤之后还留在场上的块。"""
         scores: dict[int, float] = {}
@@ -139,7 +143,11 @@ class BM25Index:
                 length = self.lengths[posting.chunk_index]
                 tf = posting.freq
                 part = idf * tf * (K1 + 1) / (tf + K1 * (1 - B + B * length / self.avg_length))
-                scores[posting.chunk_index] = scores.get(posting.chunk_index, 0.0) + part * weight
+                contribution = part * weight
+                position = posting.chunk_index
+                scores[position] = scores.get(position, 0.0) + contribution
+                if contributions is not None:
+                    contributions.setdefault(position, []).append((term, contribution))
         return scores
 
     @property

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from math import prod
 from pathlib import Path
 from typing import Optional
 
@@ -29,6 +30,21 @@ ESTIMATE_DOC_PENALTY = 0.7
 #: top-k 里一篇文档最多占一格：多留几篇不同的文档，比同一篇留两段有用；
 #: 回答需要更多段落时另外按 doc_id 取。
 MAX_CHUNKS_PER_DOC = 1
+DEBUG_UNRETURNED_LIMIT = 10
+DEBUG_TERM_LIMIT = 5
+
+
+def _top_terms(contributions: list[tuple[str, float]]) -> list[dict]:
+    return [
+        {"term": term, "score": score}
+        for term, score in sorted(contributions, key=lambda item: (-item[1], item[0]))[:DEBUG_TERM_LIMIT]
+    ]
+
+
+@dataclass
+class _AliasDebug:
+    concepts: list[dict] = field(default_factory=list)
+    matches: dict[int, list[dict]] = field(default_factory=dict)
 
 
 @dataclass
@@ -62,6 +78,7 @@ class SearchResult:
     expansions: list[str]
     filtered: list[dict]
     coverage: float = 0.0
+    debug: Optional[dict] = None
 
     @property
     def ranked(self) -> list[Hit]:
@@ -123,7 +140,7 @@ class Retriever:
             return "该版本自 %s 起才生效，晚于问题所指的 %s" % (starts, as_of.isoformat())
         return None
 
-    def _multiplier(
+    def _metadata_factors(
         self,
         doc_id: str,
         as_of: date,
@@ -131,24 +148,24 @@ class Retriever:
         year: Optional[int],
         window: Optional[tuple[str, str]],
         numeric: bool = False,
-    ) -> float:
+    ) -> dict[str, float]:
         meta = self.index.docs_meta.get(doc_id, {})
-        factor = 1.0
+        factors = {}
         title_year = meta.get("title_year")
         if year and title_year and int(title_year) != int(year):
-            factor *= YEAR_PENALTY
+            factors["year_mismatch"] = YEAR_PENALTY
         starts = meta.get("effective_from")
         if starts and starts > as_of.isoformat():
-            factor *= FUTURE_PENALTY
+            factors["future_effective_date"] = FUTURE_PENALTY
         if store_id and store_id in (meta.get("stores") or []):
-            factor *= STORE_HINT_BOOST
+            factors["store_match"] = STORE_HINT_BOOST
         if window and starts and window[0] <= starts <= window[1]:
-            factor *= WINDOW_BOOST
+            factors["effective_date_in_window"] = WINDOW_BOOST
         if doc_id == self.index.aliases.source_doc:
-            factor *= ALIAS_DOC_PENALTY
+            factors["alias_dictionary"] = ALIAS_DOC_PENALTY
         if numeric and meta.get("estimates_only"):
-            factor *= ESTIMATE_DOC_PENALTY
-        return factor
+            factors["estimates_only"] = ESTIMATE_DOC_PENALTY
+        return factors
 
     # -- 检索 -------------------------------------------------------------------
 
@@ -160,7 +177,7 @@ class Retriever:
         return weights
 
     def _concept_scores(
-        self, query: str, allowed: set[int]
+        self, query: str, allowed: set[int], debug: Optional[_AliasDebug] = None,
     ) -> tuple[dict[int, float], list[str]]:
         """别名按“同一个东西”合并：一个概念只算它最像的那一种写法，不叠加。
 
@@ -172,15 +189,30 @@ class Retriever:
         for canonical in self.index.aliases.mentions(query, tokenizer) + self._store_concepts(query):
             variants = self.index.aliases.variants(canonical)
             best: dict[int, float] = {}
+            best_variants: dict[int, tuple[str, list[tuple[str, float]]]] = {}
             for variant in variants:
                 weights = {token: ALIAS_WEIGHT for token in tokenizer.tokenize(variant)}
                 if not weights:
                     continue
-                for position, score in self.index.score_terms(weights, allowed).items():
+                contributions = {} if debug is not None else None
+                for position, score in self.index.score_terms(
+                    weights, allowed, contributions=contributions,
+                ).items():
                     if score > best.get(position, 0.0):
                         best[position] = score
+                        if contributions is not None:
+                            best_variants[position] = (variant, contributions[position])
             for position, score in best.items():
                 merged[position] = merged.get(position, 0.0) + score
+            if debug is not None:
+                debug.concepts.append({"canonical": canonical, "variants": variants})
+                for position, (variant, terms) in best_variants.items():
+                    debug.matches.setdefault(position, []).append({
+                        "canonical": canonical,
+                        "variant": variant,
+                        "score": best[position],
+                        "terms": terms,
+                    })
             expansions.extend(variants)
         return merged, expansions
 
@@ -238,6 +270,7 @@ class Retriever:
         historical: Optional[bool] = None,
         *,
         pad_with_excluded: bool = False,
+        debug: bool = False,
     ) -> SearchResult:
         as_of = as_of or self.today
         if historical is None:
@@ -255,34 +288,43 @@ class Retriever:
             if chunk.doc_id not in excluded:
                 allowed.add(position)
 
-        scores = self.index.score_terms(self._weights(query), allowed)
-        concepts, expansions = self._concept_scores(query, allowed)
+        weights = self._weights(query)
+        query_contributions = {} if debug else None
+        query_scores = self.index.score_terms(weights, allowed, contributions=query_contributions)
+        alias_debug = _AliasDebug() if debug else None
+        concepts, expansions = self._concept_scores(query, allowed, alias_debug)
+        scores = query_scores.copy() if debug else query_scores
         for position, score in concepts.items():
             scores[position] = scores.get(position, 0.0) + score
-        best_of_doc: dict[str, float] = {}
+        best_of_doc: dict[str, tuple[float, int]] = {}
         for position, score in scores.items():
             doc_id = self.index.chunks[position].doc_id
-            best_of_doc[doc_id] = max(best_of_doc.get(doc_id, 0.0), score)
+            if doc_id not in best_of_doc or score > best_of_doc[doc_id][0]:
+                best_of_doc[doc_id] = score, position
+        factors = {
+            doc_id: self._metadata_factors(doc_id, as_of, store_id, year, window, numeric)
+            for doc_id in best_of_doc
+        }
+        metadata_multiplier = {
+            doc_id: prod(values.values(), start=1.0) for doc_id, values in factors.items()
+        }
+        history_multiplier = {doc_id: self._history_factor(doc_id, historical) for doc_id in best_of_doc}
         adjusted: list[tuple[float, int]] = []
         for position, score in scores.items():
             doc_id = self.index.chunks[position].doc_id
-            total = score + DOC_PRIOR * best_of_doc.get(doc_id, 0.0)
-            adjusted.append(
-                (
-                    total
-                    * self._multiplier(doc_id, as_of, store_id, year, window, numeric)
-                    * self._history_factor(doc_id, historical),
-                    position,
-                ),
-            )
+            total = score + DOC_PRIOR * best_of_doc[doc_id][0]
+            adjusted.append((total * metadata_multiplier[doc_id] * history_multiplier[doc_id], position))
         adjusted.sort(key=lambda item: (-item[0], item[1]))
 
         hits: list[Hit] = []
         taken: set[int] = set()
+        skipped_by_doc_limit: set[int] = set()
         per_doc: dict[str, int] = {}
         for score, position in adjusted:
             chunk = self.index.chunks[position]
             if per_doc.get(chunk.doc_id, 0) >= MAX_CHUNKS_PER_DOC:
+                if debug:
+                    skipped_by_doc_limit.add(position)
                 continue
             per_doc[chunk.doc_id] = per_doc.get(chunk.doc_id, 0) + 1
             taken.add(position)
@@ -319,12 +361,86 @@ class Retriever:
                     if chunk.doc_id in excluded
                 )
                 for position in excluded_positions:
+                    taken.add(position)
                     hits.append(self._hit(position, 0.0, filtered, padded=True))
                     if len(hits) >= top_k:
                         break
             # 契约 §4 还要求“按相关性从高到低”：补齐之后整体再排一次。
             # 每篇文档只占一格是挑片段的规则，不是排序的规则。
             hits.sort(key=lambda hit: -hit.score)
+
+        diagnostics = None
+        if alias_debug is not None and query_contributions is not None:
+            positions = {self.index.chunks[position].chunk_id: position for position in taken}
+            ranks = {position: rank for rank, (_, position) in enumerate(adjusted, 1)}
+            candidates = []
+            for final_rank, hit in enumerate(hits, 1):
+                position = positions[hit.chunk_id]
+                if not hit.padded:
+                    selection = "ranked"
+                elif position in ranks:
+                    selection = "padded_doc_limit"
+                elif position in allowed:
+                    selection = "padded_no_match"
+                else:
+                    selection = "padded_excluded"
+                candidates.append((position, hit.score, final_rank, selection))
+            for score, position in adjusted:
+                if position not in taken:
+                    selection = "doc_limit" if position in skipped_by_doc_limit else "top_k_cutoff"
+                    candidates.append((position, score, None, selection))
+                    if len(candidates) == len(hits) + DEBUG_UNRETURNED_LIMIT:
+                        break
+
+            details = []
+            for position, score, final_rank, selection in candidates:
+                chunk = self.index.chunks[position]
+                detail = {
+                    "doc_id": chunk.doc_id,
+                    "chunk_id": chunk.chunk_id,
+                    "score": score,
+                    "index_position": position,
+                    "score_rank": ranks.get(position),
+                    "result_rank": final_rank,
+                    "selection": selection,
+                    "score_breakdown": None,
+                }
+                if position in ranks:
+                    best_score, best_position = best_of_doc[chunk.doc_id]
+                    detail["score_breakdown"] = {
+                        "query_bm25": query_scores.get(position, 0.0),
+                        "query_matches": _top_terms(query_contributions.get(position, [])),
+                        "alias_score": concepts.get(position, 0.0),
+                        "alias_matches": [
+                            {**match, "terms": _top_terms(match["terms"])}
+                            for match in alias_debug.matches.get(position, [])
+                        ],
+                        "doc_prior": DOC_PRIOR * best_score,
+                        "doc_prior_chunk_id": self.index.chunks[best_position].chunk_id,
+                        "metadata_factors": factors[chunk.doc_id],
+                        "metadata_multiplier": metadata_multiplier[chunk.doc_id],
+                        "history_multiplier": history_multiplier[chunk.doc_id],
+                    }
+                details.append(detail)
+            diagnostics = {
+                "query": query,
+                "term_weights": weights,
+                "terms_outside_index": [term for term in weights if term not in self.index.doc_freq],
+                "alias_concepts": alias_debug.concepts,
+                "effective_parameters": {
+                    "top_k": top_k,
+                    "as_of": as_of.isoformat(),
+                    "historical": historical,
+                    "store_id": store_id,
+                    "year": year,
+                    "window": window,
+                    "numeric": numeric,
+                    "pad_with_excluded": pad_with_excluded,
+                    "max_chunks_per_doc": MAX_CHUNKS_PER_DOC,
+                },
+                "excluded_documents": [record for record in filtered if "chunk_id" not in record],
+                "candidates": details,
+            }
 
         return SearchResult(
             hits=hits,
@@ -333,6 +449,7 @@ class Retriever:
             expansions=expansions,
             filtered=filtered,
             coverage=self._coverage(query, adjusted, top_k),
+            debug=diagnostics,
         )
 
     def _coverage(self, query: str, adjusted: list[tuple[float, int]], top_k: int) -> float:

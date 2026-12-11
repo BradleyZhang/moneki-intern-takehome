@@ -35,3 +35,13 @@ cd starter && make test
 ```bash
 python3 eval/run_eval.py --base-url http://localhost:8000 --questions eval/public_questions.jsonl
 ```
+
+## 新增 api
+POST  `/debug/retrieve` 
+
+`POST /debug/retrieve` 使用与 `/api/retrieve` 相同的请求体，例如 `{"query": "外卖订单多久内可以申请退款", "top_k": 5}`。响应沿用同一套 `results`，之外增加顶层 `debug`。
+
+- `term_weights`、`terms_outside_index`、`alias_concepts` 展示查询的实际分词权重、未入索引的词和别名展开。
+- `parsed_time`、`effective_parameters`、`excluded_documents` 展示问句解析出的时间、实际使用的检索条件和文档排除原因。
+- `candidates` 先列全部返回项，再列得分最高的至多 10 条未返回的有分候选。同文档限额前的排名见 `score_rank`，最终排名见 `result_rank`，两者均从 1 开始。`selection` 记录正常入选、限额或截断落选，以及同文档、零命中或被过滤的补位原因。
+- `score_breakdown` 包含查询词和别名的 BM25 贡献、文档先验来源和实际倍率。候选分数保留排序时的精度，零命中或被过滤的补位项没有分数拆解。 

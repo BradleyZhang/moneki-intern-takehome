@@ -91,6 +91,11 @@ def retrieve(request: RetrieveRequest) -> dict:
     return service().retrieve(_as_text(request.query), request.top_k)
 
 
+@app.post("/debug/retrieve")
+def debug_retrieve(request: RetrieveRequest) -> dict:
+    return service().retrieve(_as_text(request.query), request.top_k, debug=True)
+
+
 @app.post("/api/chat")
 def chat(request: ChatRequest) -> dict:
     session_id = _as_text(request.session_id) or None
