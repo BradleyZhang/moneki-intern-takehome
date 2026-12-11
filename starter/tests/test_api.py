@@ -180,6 +180,72 @@ def test_retrieve_scores_unspaced_chinese_query(
     )
 
 
+@pytest.mark.parametrize(
+    ("query", "expected_doc", "excluded_doc"),
+    [
+        pytest.param(
+            "2026年5月的时候外卖订单的退款期限是多久",
+            "KB-012", "KB-013", id="may-policy",
+        ),
+        pytest.param(
+            "2026年6月15日当时的规定里，外卖订单的退款期限是多久",
+            "KB-013", "KB-012", id="effective-date",
+        ),
+        pytest.param(
+            "外卖订单的退款期限是多久",
+            "KB-013", "KB-012", id="current-policy",
+        ),
+        pytest.param(
+            "以前外卖订单的退款期限是多久",
+            "KB-012", None, id="undated-history",
+        ),
+    ],
+)
+def test_retrieve_filters_policy_versions_by_query_date(
+    tmp_path, monkeypatch, create_pos_db, query, expected_doc, excluded_doc
+):
+    from fastapi.testclient import TestClient
+
+    from kbqa import server
+    from kbqa.config import Settings
+
+    kb_dir = tmp_path / "policies"
+    kb_dir.mkdir()
+    (kb_dir / "KB-012_fixture.md").write_text(
+        "---\neffective_from: 2025-10-01\nsuperseded_by: KB-013\n---\n"
+        "# 退款期限旧版\n\n外卖订单可以在购买后七天内申请退款。",
+        encoding="utf-8",
+    )
+    (kb_dir / "KB-013_fixture.md").write_text(
+        "---\neffective_from: 2026-06-15\n---\n"
+        "# 退款期限新版\n\n外卖订单可以在送达后二十四小时内申请退款。",
+        encoding="utf-8",
+    )
+    for doc_id, topic in [
+        ("KB-901", "配送"), ("KB-902", "包装"),
+        ("KB-903", "发票"), ("KB-904", "预约"),
+    ]:
+        (kb_dir / f"{doc_id}_fixture.md").write_text(
+            f"# {topic}\n\n外卖订单{topic}说明。", encoding="utf-8"
+        )
+
+    create_pos_db(tmp_path / "pos.db", [])
+    monkeypatch.setenv("KB_DIR", str(kb_dir))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("VAR_DIR", str(tmp_path / "var"))
+    monkeypatch.setenv("TODAY", "2026-09-01")
+    monkeypatch.setattr(Settings, "index_path", property(lambda _: tmp_path / "index.json"))
+    monkeypatch.setattr(server, "_service", None)
+
+    response = TestClient(server.app).post("/api/retrieve", json={"query": query, "top_k": 5})
+
+    assert response.status_code == 200
+    doc_ids = [hit["doc_id"] for hit in response.json()["results"]]
+    assert len(doc_ids) == 5
+    assert expected_doc in doc_ids
+    assert excluded_doc not in doc_ids
+
+
 def test_data_quality_ok(client):
     response = client.get("/api/data_quality")
     assert response.status_code == 200
