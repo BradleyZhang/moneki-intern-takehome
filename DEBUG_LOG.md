@@ -44,11 +44,65 @@ jieba 不认识“鲑鱼波奇饭”
 
 ### 根因
 修复前的 `kbqa/tokenizer.py` 直接导入 Jieba 默认分词函数，第 35 行用它处理汉字片段。别名表没有接入该分词器。
+
 ### 修复
-提交 `75f2c98` 从 aliases 生成纯中文用户词典，并在构建倒排表前加载。
+提交 `75f2c98` 从 aliases 生成纯中文用户词典，并在构建倒排表前加载。修复后 KB-040 从第五名升至第四名
 
 ### 回归测试
 test_index_loads_chinese_alias_dictionary_on_build_and_cache_hit。修复前因查询词缺少 牛肉波奇饭 跑红。修复后通过。
+
+## BUG-101-2
+### 现象
+用新增的 debug 接口看分词权重，发现把“鲑鱼波奇饭”，拆成了“鲑鱼”和“鲑鱼波奇饭”，独立记分，导致含“鲑鱼波奇饭”的 KB-003 在鲑鱼和鲑鱼波奇饭上加了两次分。
+```
+$ curl -X POST http://localhost:8000/debug/retrieve \
+-H "Content-Type: application/json" \
+-d '{"query":"鲑鱼波奇饭有没有芝麻"}'  | jq '.debug.term_weights'
+{
+  "鲑鱼": 1.0,
+  "鲑鱼波奇饭": 1.0,
+  "没有": 1.0,
+  "有没有": 1.0,
+  "芝麻": 1.0
+}
+```
+
+### 假设
+使用的 jieba 分词模式不合适。
+
+### 验证
+官方文档：
+```md
+精确模式，试图将句子最精确地切开，适合文本分析；
+搜索引擎模式，在精确模式的基础上，对长词再次切分，提高召回率，适合用于搜索引擎分词。
+```
+第一轮因为 /api/retrieve 是做检索的，以为用搜索引擎模式合适，但根据描述，因为搜索引擎模式会把长词切分，所以导致一些专有名词，比如鲑鱼波奇饭，会因被切开计两次分。精确模式更适合。
+
+### 修复
+提交 `d492d8a`。
+换到精确模式后，如下，长词不再被切开，而 KB-040 从第四名提升到第一
+```bash
+curl -X POST http://localhost:8000/debug/retrieve \
+-H "Content-Type: application/json" \
+-d '{"query":"鲑鱼波奇饭有没有芝麻"}'  | jq '.debug.term_weights'
+{
+  "鲑鱼波奇饭": 1.0,
+  "有没有": 1.0,
+  "芝麻": 1.0
+}
+
+curl -X POST http://localhost:8000/api/retrieve \
+-H "Content-Type: application/json" \
+-d '{"query":"鲑鱼波奇饭有没有芝麻"}'  | jq '.results[].chunk_id'
+"KB-040#2"
+"KB-021#1"
+"KB-022#1"
+"KB-001#3"
+"KB-003#3"
+```
+### 回归测试
+仅是改变 jieba 分词模式，无新增测试
+
 
 ## BUG-102
 ### 现象
