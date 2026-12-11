@@ -98,6 +98,7 @@ class Service:
             top_k=wanted,
             as_of=time_spec.as_of,
             historical=False if time_spec.windows else None,
+            pad_with_excluded=True,
         )
         return {"results": [hit.as_result() for hit in result.hits]}
 

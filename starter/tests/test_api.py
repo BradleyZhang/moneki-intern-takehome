@@ -268,13 +268,28 @@ def test_retrieve_filters_policy_versions_by_query_date(
     monkeypatch.setattr(Settings, "index_path", property(lambda _: tmp_path / "index.json"))
     monkeypatch.setattr(server, "_service", None)
 
-    response = TestClient(server.app).post("/api/retrieve", json={"query": query, "top_k": 5})
+    client = TestClient(server.app)
+    response = client.post("/api/retrieve", json={"query": query, "top_k": 5})
 
     assert response.status_code == 200
     doc_ids = [hit["doc_id"] for hit in response.json()["results"]]
     assert len(doc_ids) == 5
     assert expected_doc in doc_ids
     assert excluded_doc not in doc_ids
+
+    chunk_count = client.get("/api/health").json()["kb_chunks"]
+    full_response = client.post(
+        "/api/retrieve", json={"query": query, "top_k": chunk_count + 1}
+    )
+    assert full_response.status_code == 200
+    hits = full_response.json()["results"]
+    assert len({hit["chunk_id"] for hit in hits}) == len(hits) == chunk_count
+    assert [hit["score"] for hit in hits] == sorted(
+        (hit["score"] for hit in hits), reverse=True
+    )
+    if excluded_doc:
+        assert hits[-1]["doc_id"] == excluded_doc
+        assert hits[-1]["score"] == 0
 
 
 def test_data_quality_ok(client):

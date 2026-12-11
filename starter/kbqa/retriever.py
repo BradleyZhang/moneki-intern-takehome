@@ -236,6 +236,8 @@ class Retriever:
         window: Optional[tuple[str, str]] = None,
         numeric: bool = False,
         historical: Optional[bool] = None,
+        *,
+        pad_with_excluded: bool = False,
     ) -> SearchResult:
         as_of = as_of or self.today
         if historical is None:
@@ -310,6 +312,16 @@ class Retriever:
                     break
                 taken.add(position)
                 hits.append(self._hit(position, score, filtered, padded=True))
+            # 检索接口在用尽符合版本条件的片段后，才用被排除的片段补齐。
+            if pad_with_excluded and len(hits) < top_k:
+                excluded_positions = (
+                    position for position, chunk in enumerate(self.index.chunks)
+                    if chunk.doc_id in excluded
+                )
+                for position in excluded_positions:
+                    hits.append(self._hit(position, 0.0, filtered, padded=True))
+                    if len(hits) >= top_k:
+                        break
             # 契约 §4 还要求“按相关性从高到低”：补齐之后整体再排一次。
             # 每篇文档只占一格是挑片段的规则，不是排序的规则。
             hits.sort(key=lambda hit: -hit.score)
