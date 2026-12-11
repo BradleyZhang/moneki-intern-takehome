@@ -192,6 +192,14 @@ def test_retrieve_scores_unspaced_chinese_query(
             "KB-013", "KB-012", id="effective-date",
         ),
         pytest.param(
+            "2026年6月的外卖订单退款期限是多久",
+            "KB-012", "KB-013", id="month-start-policy",
+        ),
+        pytest.param(
+            "2026-06的外卖订单退款期限是多久",
+            "KB-012", "KB-013", id="numeric-month-start-policy",
+        ),
+        pytest.param(
             "外卖订单的退款期限是多久",
             "KB-013", "KB-012", id="current-policy",
         ),

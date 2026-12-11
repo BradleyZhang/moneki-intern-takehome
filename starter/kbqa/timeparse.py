@@ -14,7 +14,8 @@ _CN_DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五":
 _NUM = r"\d{1,2}|[一二三四五六七八九十]{1,3}"
 _MONTH = re.compile(r"(%s)\s*月(?:份)?" % _NUM)
 _YEAR = re.compile(r"(20\d{2})\s*年")
-_FULL_DATE = re.compile(r"(20\d{2})[-/年]\s*(\d{1,2})[-/月]\s*(\d{1,2})\s*[日号]?")
+_FULL_DATE = re.compile(r"(20\d{2})[-./年]\s*(\d{1,2})[-./月]\s*(\d{1,2})\s*[日号]?")
+_YEAR_MONTH = re.compile(r"(?<![A-Za-z0-9])(20\d{2})[-./](0?[1-9]|1[0-2])(?!\d|[-./]\d)")
 _DAY = re.compile(r"(%s)\s*[日号]" % _NUM)
 _WEEK = re.compile(r"第\s*(%s)\s*周" % _NUM)
 _RANGE = r"(?:到|至|~|～|-|—|–)"
@@ -102,6 +103,7 @@ def parse_time(text: str, today: date) -> TimeSpec:
     base_year = year or today.year
 
     windows: list[tuple[str, str]] = []
+    month_only: set[tuple[str, str]] = set()
     rest = cleaned
 
     for match in _FULL_DATE.finditer(cleaned):
@@ -116,10 +118,16 @@ def parse_time(text: str, today: date) -> TimeSpec:
 
     rest, ranged = _ranges(rest, base_year, spec)
     windows.extend(ranged)
+    for match in _YEAR_MONTH.finditer(rest):
+        month_year, month = map(int, match.groups())
+        window = month_window(month_year, month)
+        windows.append(window)
+        month_only.add(window)
+        spec.labels.append(match.group(0))
     if not windows:
-        windows.extend(_month_and_day_windows(rest, base_year, today, spec))
+        windows.extend(_month_and_day_windows(rest, base_year, spec, month_only))
 
-    windows.extend(_relative_windows(cleaned, today, spec, bool(windows)))
+    windows.extend(_relative_windows(cleaned, today, spec, bool(windows), month_only))
 
     spec.relative_now = any(word in cleaned for word in ("今天", "现在", "目前", "当前", "此刻"))
     if any(word in cleaned for word in RELATIVE_WHOLE) and not windows:
@@ -137,7 +145,7 @@ def parse_time(text: str, today: date) -> TimeSpec:
         # 没写年份时按契约的“今天”定年：问“618”指的是今年的 618，不是去年的。
         spec.year = int(unique[0][0][:4]) if unique else today.year
     spec.explicit = bool(unique) or spec.whole_period or spec.first_month
-    spec.as_of = _as_of(spec, today)
+    spec.as_of = _as_of(spec, today, month_only)
     return spec
 
 
@@ -203,7 +211,9 @@ def _ranges(cleaned: str, year: int, spec: TimeSpec) -> tuple[str, list[tuple[st
     return cleaned, windows
 
 
-def _relative_windows(cleaned: str, today: date, spec: TimeSpec, has_windows: bool) -> list[tuple[str, str]]:
+def _relative_windows(
+    cleaned: str, today: date, spec: TimeSpec, has_windows: bool, month_only: set[tuple[str, str]]
+) -> list[tuple[str, str]]:
     windows: list[tuple[str, str]] = []
     for word, offset in RELATIVE_FUTURE.items():
         if word in cleaned:
@@ -215,10 +225,14 @@ def _relative_windows(cleaned: str, today: date, spec: TimeSpec, has_windows: bo
             return windows
     if "上个月" in cleaned or "上月" in cleaned:
         anchor = today.replace(day=1) - timedelta(days=1)
-        windows.append(month_window(anchor.year, anchor.month))
+        window = month_window(anchor.year, anchor.month)
+        windows.append(window)
+        month_only.add(window)
         spec.labels.append("上个月")
     if "本月" in cleaned or "这个月" in cleaned:
-        windows.append(month_window(today.year, today.month))
+        window = month_window(today.year, today.month)
+        windows.append(window)
+        month_only.add(window)
         spec.labels.append("本月")
     if not has_windows and not windows:
         if "今年" in cleaned:
@@ -232,7 +246,7 @@ def _relative_windows(cleaned: str, today: date, spec: TimeSpec, has_windows: bo
 
 
 def _month_and_day_windows(
-    cleaned: str, year: int, today: date, spec: TimeSpec
+    cleaned: str, year: int, spec: TimeSpec, month_only: set[tuple[str, str]]
 ) -> list[tuple[str, str]]:
     """处理“6 月”“6 月 18 日”“六月第二周”“618”这类零散写法。"""
     windows: list[tuple[str, str]] = []
@@ -265,7 +279,9 @@ def _month_and_day_windows(
         days = [cn_number(match.group(1)) for match in _DAY.finditer(segment)]
         days = [day for day in days if day and 1 <= day <= 31]
         if not days:
-            windows.append(month_window(year, month))
+            window = month_window(year, month)
+            windows.append(window)
+            month_only.add(window)
             spec.labels.append("%d月" % month)
             continue
         for day in days:
@@ -284,10 +300,14 @@ def loose_days(text: str) -> list[int]:
     return [day for day in days if day and 1 <= day <= 31]
 
 
-def _as_of(spec: TimeSpec, today: date) -> date:
-    """“当时有效”的判定时点：问的是过去，就用那段时间的最后一天。"""
-    if not spec.windows:
-        return today
-    latest = max(window[1] for window in spec.windows)
-    asked = date.fromisoformat(latest)
-    return min(asked, today)
+def _as_of(spec: TimeSpec, today: date, month_only: set[tuple[str, str]]) -> date:
+    """只指定月份时按月初判定生效版本，取数仍用整月区间。"""
+    return max(
+        (
+            date.fromisoformat(start)
+            if (start, end) in month_only
+            else min(date.fromisoformat(end), today)
+            for start, end in spec.windows
+        ),
+        default=today,
+    )
