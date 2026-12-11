@@ -29,9 +29,13 @@ def normalise(text: str) -> str:
     return unicodedata.normalize("NFKC", text or "").lower()
 
 
+def is_han_word(word: str) -> bool:
+    return _HAN_SPAN.fullmatch(word) is not None
+
+
 def chinese_userdict(words: Iterable[str]) -> bytes:
     """生成 UTF-8 Jieba 用户词典，每行一个纯中文词。"""
-    chinese_words = {word for word in words if _HAN_SPAN.fullmatch(word)}
+    chinese_words = {word for word in words if is_han_word(word)}
     return "".join(f"{word}\n" for word in sorted(chinese_words)).encode("utf-8")
 
 

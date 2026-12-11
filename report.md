@@ -2,14 +2,14 @@
 
 - 服务地址：`http://localhost:8000`
 - 题库：`/Users/zzj/code/moneki-intern-takehome/eval/public_questions.jsonl`
-- 生成时间：2026-12-09 18:06:29
+- 生成时间：2026-12-11 18:46:25
 - 知识库：载入 35 份文档（用于 quote 逐字校验）
 
 ## 总分
 
 **22.00 / 22.00（100.0%）**，22 题全绿 / 共 22 题。
 
-每题耗时：中位数 0.01 秒，最大 0.01 秒，合计 0.1 秒。
+每题耗时：中位数 0.00 秒，最大 0.00 秒，合计 0.0 秒。
 
 ## 分类别
 
@@ -48,7 +48,7 @@
     "kept_sales_rows": 18086,
     "kept_refund_rows": 82
   },
-  "index_key": "30c9b2302cfb",
+  "index_key": "42a49045f682",
   "kb_warnings": [
     "跳过没有 KB 编号的文件：README.md"
   ]
@@ -63,25 +63,25 @@
 
 | 题号 | 类别 | 得分 | 满分 | 耗时（秒） |
 |---|---|---|---|---|
-| M01 | metrics | 1.00 | 1.00 | 0.01 |
+| M01 | metrics | 1.00 | 1.00 | 0.00 |
 | M02 | metrics | 1.00 | 1.00 | 0.00 |
 | M03 | metrics | 1.00 | 1.00 | 0.00 |
 | M04 | metrics | 1.00 | 1.00 | 0.00 |
 | M05 | metrics | 1.00 | 1.00 | 0.00 |
 | M06 | metrics | 1.00 | 1.00 | 0.00 |
-| R01 | retrieval | 1.00 | 1.00 | 0.01 |
-| R02 | retrieval | 1.00 | 1.00 | 0.01 |
+| R01 | retrieval | 1.00 | 1.00 | 0.00 |
+| R02 | retrieval | 1.00 | 1.00 | 0.00 |
 | R03 | retrieval | 1.00 | 1.00 | 0.00 |
-| R04 | retrieval | 1.00 | 1.00 | 0.01 |
-| R05 | retrieval | 1.00 | 1.00 | 0.01 |
-| R06 | retrieval | 1.00 | 1.00 | 0.01 |
-| R07 | retrieval | 1.00 | 1.00 | 0.01 |
-| R08 | retrieval | 1.00 | 1.00 | 0.01 |
-| R09 | retrieval | 1.00 | 1.00 | 0.01 |
-| R10 | retrieval | 1.00 | 1.00 | 0.01 |
-| R11 | retrieval | 1.00 | 1.00 | 0.01 |
-| R12 | retrieval | 1.00 | 1.00 | 0.01 |
-| R13 | retrieval | 1.00 | 1.00 | 0.01 |
-| R14 | retrieval | 1.00 | 1.00 | 0.01 |
-| R15 | retrieval | 1.00 | 1.00 | 0.01 |
+| R04 | retrieval | 1.00 | 1.00 | 0.00 |
+| R05 | retrieval | 1.00 | 1.00 | 0.00 |
+| R06 | retrieval | 1.00 | 1.00 | 0.00 |
+| R07 | retrieval | 1.00 | 1.00 | 0.00 |
+| R08 | retrieval | 1.00 | 1.00 | 0.00 |
+| R09 | retrieval | 1.00 | 1.00 | 0.00 |
+| R10 | retrieval | 1.00 | 1.00 | 0.00 |
+| R11 | retrieval | 1.00 | 1.00 | 0.00 |
+| R12 | retrieval | 1.00 | 1.00 | 0.00 |
+| R13 | retrieval | 1.00 | 1.00 | 0.00 |
+| R14 | retrieval | 1.00 | 1.00 | 0.00 |
+| R15 | retrieval | 1.00 | 1.00 | 0.00 |
 | N01 | health | 1.00 | 1.00 | 0.00 |

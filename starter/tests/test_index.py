@@ -1,12 +1,46 @@
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
+from kbqa.aliases import AliasTable
 from kbqa.docfacts import DocFacts
-from kbqa.index import content_key, load_index
+from kbqa.index import build_index, content_key, load_index
 from kbqa.retriever import Retriever
-from kbqa.tokenizer import tokenize
+from kbqa.tokenizer import SearchTokenizer, tokenize
+
+
+def test_retrieve_salmon_incident_from_chinese_short_name(monkeypatch):
+    monkeypatch.setattr("kbqa.tokenizer.CHINESE_SEGMENTATION_MODE", "accurate")
+    kb_dir = Path(__file__).resolve().parents[2] / "knowledge_base"
+    index = build_index(kb_dir)
+    retriever = Retriever(index, date(2026, 9, 1))
+
+    result = retriever.search("三文鱼那次断供供应商赔了多少钱", top_k=5)
+
+    assert "Salmon Poke" in result.expansions
+    assert "KB-022" in {hit.doc_id for hit in result.ranked}
+    assert index.aliases.mentions("Makai Poke 三文鱼那次断供", index.tokenizer) == [
+        "Makai Poke", "三文鱼poke",
+    ]
+
+
+def test_partial_alias_requires_unique_chinese_word(monkeypatch):
+    monkeypatch.setattr("kbqa.tokenizer.CHINESE_SEGMENTATION_MODE", "accurate")
+    tokenizer = SearchTokenizer()
+    aliases = AliasTable(canonical_of={
+        "北海道ramen": "北海道拉面",
+        "北海道noodles": "北海道拉面",
+        "北海道poke": "北海道波奇饭",
+        "三文鱼poke": "三文鱼poke",
+        "三文鱼salad": "三文鱼poke",
+    })
+
+    assert aliases.mentions("北海道", tokenizer) == []
+    assert aliases.mentions("北海道ramen", tokenizer) == ["北海道拉面"]
+    assert aliases.mentions("poke", tokenizer) == []
+    assert aliases.mentions("三文鱼", tokenizer) == ["三文鱼poke"]
 
 
 def test_index_loads_chinese_alias_dictionary_on_build_and_cache_hit(tmp_path, monkeypatch):

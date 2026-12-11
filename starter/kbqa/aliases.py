@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 from .loader import Document
-from .tokenizer import DEFAULT_TOKENIZER, SearchTokenizer, normalise
+from .tokenizer import DEFAULT_TOKENIZER, SearchTokenizer, is_han_word, normalise
 
 _SPLIT = re.compile(r"[、,，/;；]|\s{2,}")
 _STORE_CODE = re.compile(r"^S\d{2}$", re.I)
@@ -57,19 +57,25 @@ class AliasTable:
     def mentions(self, text: str, tokenizer: SearchTokenizer = DEFAULT_TOKENIZER) -> list[str]:
         """文本里出现了哪些（别名或数据库写法所指的）对象，按出现位置排序。
 
-        既认整词（“牛肉poke”），也认“说了一半”的写法：
-        “三文鱼那次断供”里的“三文鱼”覆盖了“三文鱼poke”的大部分词，
-        算作提到了同一个对象，这样才可能检索到只写 Salmon 的英文邮件。
+        优先按完整别名和分词覆盖率匹配，再用只属于一个对象的中文词补上遗漏的对象。
+        例如，“三文鱼那次断供”的“三文鱼”可以指向“三文鱼poke”，从而扩写出 Salmon Poke。
         """
         lowered = normalise(text)
-        query_tokens = set(tokenizer.tokenize(text))
+        tokens = tokenizer.tokenize(text)
+        query_tokens = set(tokens)
+        fallback_owners: dict[str, set[str]] = {
+            token: set() for token in tokens if len(token) >= 3 and is_han_word(token)
+        }
         found: list[tuple[int, str]] = []
         for alias, canonical in self.canonical_of.items():
             if len(alias) < 2:
                 continue
             position = lowered.find(alias)
+            alias_tokens = set(tokenizer.tokenize(alias))
+            # 完整命中的别名也要计入归属，否则可能把共享词当成另一对象独有。
+            for token in alias_tokens & fallback_owners.keys():
+                fallback_owners[token].add(canonical)
             if position < 0:
-                alias_tokens = set(tokenizer.tokenize(alias))
                 if not alias_tokens:
                     continue
                 overlap = len(alias_tokens & query_tokens) / len(alias_tokens)
@@ -85,6 +91,12 @@ class AliasTable:
             if canonical not in seen:
                 seen.add(canonical)
                 ordered.append(canonical)
+        for owners in fallback_owners.values():
+            if len(owners) == 1:
+                canonical = next(iter(owners))
+                if canonical not in seen:
+                    seen.add(canonical)
+                    ordered.append(canonical)
         return ordered
 
     def distinctive_tokens(self) -> dict[str, str]:
