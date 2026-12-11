@@ -18,7 +18,9 @@ curl -X POST http://localhost:8000/api/retrieve \
 - [ ] jieba 切词不够好
 
 ### 修复
-有几个方向，来有优化。一个是在建索引时为 aliase 之类的导入 jieba 分词的词典。一个是把 表格拆开，别让表头太长导致归一化的问题。一个是看看不同分词模式的差异
+有几个优化方向。一个是在建索引时为 aliase 之类的导入 jieba 分词的词典。一个是把 表格拆开，别让表头太长导致归一化的问题。一个是看看不同分词模式的差异
+
+进行了两个优化，如下
 
 ## BUG-101-1
 ### 现象
@@ -361,6 +363,34 @@ $ curl -s -X POST http://localhost:8000/api/retrieve \
 ### 回归测试
 扩展 `starter/tests/test_api.py` 中的 test_retrieve_filters_policy_versions_by_query_date，覆盖候选充足时的版本过滤，以及请求超过索引总量时的补齐。修复前 5 个参数用例报 AssertionError: assert 5 == 6，即索引有 6 个片段却只返回了 5 。
 
+## BUG-108
+### 现象
+在独立目录用 `e375c8a` 的父提交重建索引，重跑公开题 R04“三文鱼那次断供供应商赔了多少钱”。前五条结果里有临时停售通知 `KB-021`，但缺少记载 8,600 元贷项的英文供应商邮件 `KB-022`。
+
+### 假设
+本次复查先检查查询里是否切出了“三文鱼”，再检查这个词是否触发了 `Salmon Poke` 扩写。
+
+### 验证
+分别用 `e375c8a^` 和 `e375c8a` 重建索引，在精确分词模式下以同一查询执行 `Retriever.search(top_k=5)`。两版都切出了 `三文鱼`，别名 `三文鱼poke` 也都被切成 `['三文鱼', 'poke']`。两版的别名识别与检索输出如下。
+
+| 版本 | `mentions` | `expansions` | 前五片段 |
+| --- | --- | --- | --- |
+| 修复前 | `[]` | `[]` | `KB-021#3`、`KB-029#3`、`KB-061#4`、`KB-041#1`、`KB-051#3` |
+| 修复后 | `['三文鱼poke']` | `['三文鱼poke', '鲑鱼波奇饭', 'Salmon Poke']` | `KB-021#3`、`KB-029#3`、`KB-022#1`、`KB-061#4`、`KB-041#1` |
+
+### 根因
+修复前的 `starter/kbqa/aliases.py:70–79` 要求查询包含完整别名，或命中别名至少 60% 的分词。`三文鱼` 只命中 `三文鱼poke` 的 1/2，别名识别将它跳过。`starter/kbqa/retriever.py:189–194` 依赖识别出的商品查找其他写法，因此这次查询没有用 `Salmon Poke` 参与评分。
+
+### 修复
+提交 `e375c8a` 保留已有的完整匹配和覆盖率规则，并补充中文简称匹配。查询中的纯中文词达到三个字且在整张别名表中只指向一个对象时，才补入该对象。同一对象的多个别名合并计算归属。
+
+### 回归测试
+将 `e375c8a` 的两条新增测试放到父提交的独立目录运行，实际得到 `2 failed`。在修复提交上重跑得到 `2 passed`。
+
+- `test_retrieve_salmon_incident_from_chinese_short_name` 修复前报 `AssertionError: assert 'Salmon Poke' in []`。修复后同时确认 `KB-022` 进入前五，并且查询也包含完整门店名时能保留门店与商品两个对象。
+- `test_partial_alias_requires_unique_chinese_word` 修复前报 `AssertionError: assert [] == ['三文鱼poke']`。修复后还确认共享词“北海道”和英文片段 `poke` 不触发补充识别。
+
+修复提交的 `starter/tests` 全量运行结果为 `80 passed, 1 warning`。
 
 ## 判断
 在 start 和 end 矛盾（start>end）时也不报错，只返回0和 null
