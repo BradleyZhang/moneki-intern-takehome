@@ -5,12 +5,16 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable
+from functools import partial
 from io import BytesIO
 
 import jieba
 
-#: 分词规则变了，索引缓存必须失效。
-TOKENIZER_VERSION = "tokenizer-4"
+#: 在这里切换中文分词模式：search（搜索）、accurate（精确）、full（全模式）。
+CHINESE_SEGMENTATION_MODE = "accurate"
+
+#: 分词规则或模式变了，索引缓存必须失效。
+TOKENIZER_VERSION = f"tokenizer-4-{CHINESE_SEGMENTATION_MODE}"
 
 _HAN_CHARS = r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]"
 _HAN_SPAN = re.compile(f"({_HAN_CHARS}+)")
@@ -33,14 +37,18 @@ def chinese_userdict(words: Iterable[str]) -> bytes:
 
 class SearchTokenizer:
     def __init__(self, userdict: bytes = b"") -> None:
-        self._analyze_chinese = jieba.cut_for_search
+        analyzer = jieba.Tokenizer() if userdict else jieba
         if userdict:
-            analyzer = jieba.Tokenizer()
             analyzer.load_userdict(BytesIO(userdict))
-            self._analyze_chinese = analyzer.cut_for_search
+
+        self._analyze_chinese = {
+            "search": analyzer.cut_for_search,
+            "accurate": analyzer.cut,
+            "full": partial(analyzer.cut, cut_all=True),
+        }[CHINESE_SEGMENTATION_MODE]
 
     def tokenize(self, text: str) -> list[str]:
-        """汉字片段走中文搜索分词，其余沿用空白切词。"""
+        """汉字片段使用选定的中文分词模式，其余沿用空白切词。"""
         tokens = []
         for field in normalise(text).split():
             parts = _HAN_SPAN.split(field)
