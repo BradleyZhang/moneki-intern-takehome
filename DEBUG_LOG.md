@@ -144,6 +144,44 @@ AssertionError: assert 'KB-012' in ['KB-013', 'KB-901', 'KB-902', 'KB-903', 'KB-
 ### AI 用法
 AI 排查根因，修复并补测试
 
+## BUG-015
+### 现象
+尝试 parse_time() 解析能力，发现无法解析如 2026-1 一类的日期
+```python
+>>> parse_time("2026-1",today)
+TimeSpec(windows=[], as_of=datetime.date(2026, 9, 1), year=2026, explicit=False, whole_period=False, first_month=False, future=False, relative_now=False, labels=[])
+```
+另外对没指定日期的 as_of 返回月末,判断修改为返回 1日更合适，
+```python
+>>> parse_time("2025年10月",today)
+TimeSpec(windows=[('2025-10-01', '2025-10-31')], as_of=datetime.date(2025, 10, 31), year=2025, explicit=True, whole_period=False, first_month=False, future=False, relative_now=False, labels=['10月'])
+```
+
+### 假设
+数字写法可能只匹配了带日的日期，遗漏了只写年月和使用点号的完整日期。
+
+### 验证
+用两份临时政策复现 6 月 15 日换版。修复前，查询“2026年6月的外卖订单退款期限是多久”时，前五条只有新版 KB-013，没有月初有效的 KB-012。修复后，同一句按 `2026-06-01` 筛选，返回 KB-012。明确指定 `2026-06-15` 时，返回 KB-013。
+
+另用本地接口核对了容易混淆的两个年份。`2025年10月` 首条是 `KB-012#4`，`2026年10月` 首条是 `KB-013#6`。后者的判定日是 `2026-10-01`，此时 KB-012 已被取代。
+
+### 根因
+`starter/kbqa/timeparse.py:15–17` 的正则没有数字年月规则，完整日期规则也缺少点号分隔符。
+
+### 修复
+提交 `ac1cd38`。新增 `2026-1`、`2026-01`、`2026.1`、`2026/1` 的识别，并验证 `2026.1.1`、`2026/1/1`、`2026-1-1` 都保留为单日窗口。
+
+只指定月份时，`as_of`原本取月末，修改为取当月 1 日，统计窗口仍覆盖整月。
+
+### 回归测试
+
+- `test_retrieve_filters_policy_versions_by_query_date[month-start-policy]` 使用临时政策验证月初选版。修复前实际报错如下，修复后通过。
+  ```text
+  AssertionError: assert 'KB-012' in ['KB-013', 'KB-901', 'KB-902', 'KB-903', 'KB-904']
+  ```
+- `test_numeric_year_month_keeps_full_window_and_uses_month_start` 的四种数字年月格式在修复前均因 `spec.explicit` 为 `False` 失败，修复后通过。
+- `test_explicit_day_takes_precedence_over_month` 的 `2026.1.1` 和 `2026.1.15` 在补充点号支持前均返回空窗口，修复后分别解析为 1 日和 15 日。
+
 
 ---
 # 第一轮日志
