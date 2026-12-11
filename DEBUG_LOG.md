@@ -408,6 +408,12 @@ curl http://localhost:8000/api/metrics/summary\?end=2021-06-30\&start=2026-06-01
   "qty": 0
 }
 ```
+
+## AI 用法
+我使用 Codex协助定位问题、实现修复并补充回归测试。
+
+在收尾时，测了下测试是否依赖 knowledge_base ，发现 AI 又引入了依赖的测试，要求解耦。
+
 ---
 # 第一轮日志
 ## BUG-001
