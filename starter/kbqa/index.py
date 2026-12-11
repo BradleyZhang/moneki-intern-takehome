@@ -8,16 +8,38 @@ import math
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Optional
 
 from .aliases import AliasTable, build_alias_table
 from .chunker import CHUNKER_VERSION, Chunk, chunk_documents
-from .loader import Document, knowledge_base_paths, load_knowledge_base
-from .tokenizer import TOKENIZER_VERSION, tokenize
+from .loader import USERDICT_FILENAME, Document, knowledge_base_paths, load_knowledge_base
+from .tokenizer import TOKENIZER_VERSION, SearchTokenizer, chinese_userdict
 
 INDEX_VERSION = "bm25-6"
 K1 = 1.5
 B = 0.75
+
+
+def _sync_userdict(path: Path, expected: bytes) -> bytes:
+    """读出与当前别名表一致的词典，必要时重新生成。"""
+    try:
+        existing = path.read_bytes()
+        if existing == expected:
+            return existing
+    except FileNotFoundError:
+        pass
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = NamedTemporaryFile(dir=path.parent, delete=False)
+    staged = Path(handle.name)
+    try:
+        with handle:
+            handle.write(expected)
+        staged.replace(path)
+    finally:
+        staged.unlink(missing_ok=True)
+    return expected
 
 
 def content_key(kb_dir: Path) -> str:
@@ -53,12 +75,18 @@ class BM25Index:
         key: str,
         warnings: Optional[list[str]] = None,
         texts: Optional[dict[str, str]] = None,
+        *,
+        userdict_path: Optional[Path] = None,
     ) -> None:
         self.chunks = chunks
         self.docs_meta = docs_meta
         #: doc_id -> 文档可见正文全文。引用要逐字核对，必须留着原文。
         self.texts = texts or {}
         self.aliases = aliases
+        userdict = chinese_userdict(aliases.canonical_of)
+        if userdict_path is not None:
+            userdict = _sync_userdict(userdict_path, userdict)
+        self.tokenizer = SearchTokenizer(userdict)
         self.key = key
         self.warnings = warnings or []
         self.doc_freq: dict[str, int] = {}
@@ -71,11 +99,11 @@ class BM25Index:
 
         两边都归一到数据库的写法，中文问句才有机会命中英文文档。
         """
-        tokens = tokenize(chunk.text)
+        tokens = self.tokenizer.tokenize(chunk.text)
         lowered = chunk.text.lower()
         for canonical in self.aliases.strict_mentions(chunk.text):
             if canonical.lower() not in lowered:
-                tokens.extend(tokenize(canonical))
+                tokens.extend(self.tokenizer.tokenize(canonical))
         return tokens
 
     def _build(self) -> None:
@@ -153,7 +181,9 @@ class BM25Index:
         }
 
     @classmethod
-    def from_json(cls, payload: dict) -> "BM25Index":
+    def from_json(
+        cls, payload: dict, *, userdict_path: Optional[Path] = None
+    ) -> "BM25Index":
         chunks = [Chunk(**item) for item in payload["chunks"]]
         return cls(
             chunks=chunks,
@@ -162,17 +192,18 @@ class BM25Index:
             key=payload.get("key", ""),
             warnings=payload.get("warnings") or [],
             texts=payload.get("texts") or {},
+            userdict_path=userdict_path,
         )
 
 
-def build_index(kb_dir: Path) -> BM25Index:
+def build_index(kb_dir: Path, *, userdict_path: Optional[Path] = None) -> BM25Index:
     key = content_key(kb_dir)
     documents, warnings = load_knowledge_base(kb_dir)
     chunks = chunk_documents(documents)
     docs_meta = {document.doc_id: document.meta() for document in documents}
     aliases = build_alias_table(documents)
     texts = {document.doc_id: document.text for document in documents}
-    return BM25Index(chunks, docs_meta, aliases, key, warnings, texts)
+    return BM25Index(chunks, docs_meta, aliases, key, warnings, texts, userdict_path=userdict_path)
 
 
 def save_index(index: BM25Index, path: Path) -> None:
@@ -184,15 +215,16 @@ def save_index(index: BM25Index, path: Path) -> None:
 def load_index(kb_dir: Path, path: Path, rebuild: bool = False) -> BM25Index:
     """缓存命中就直接用，内容对不上就重建。"""
     key = content_key(kb_dir)
+    userdict_path = path.with_name(USERDICT_FILENAME)
     if not rebuild and path.exists():
         try:
             with path.open(encoding="utf-8") as handle:
                 payload = json.load(handle)
             if payload.get("key") == key and payload.get("version") == INDEX_VERSION:
-                return BM25Index.from_json(payload)
+                return BM25Index.from_json(payload, userdict_path=userdict_path)
         except (ValueError, KeyError, TypeError):
             pass
-    index = build_index(kb_dir)
+    index = build_index(kb_dir, userdict_path=userdict_path)
     save_index(index, path)
     return index
 

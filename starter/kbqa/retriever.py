@@ -10,7 +10,6 @@ from typing import Optional
 from .entities import wants_historical
 from .index import BM25Index, load_index
 from .sanitize import sanitize
-from .tokenizer import content_tokens, tokenize
 
 ALIAS_WEIGHT = 0.6
 #: 单字（“月”“日”“店”）在二元组的世界里基本是噪声，降权但不丢弃。
@@ -155,7 +154,7 @@ class Retriever:
 
     def _weights(self, query: str) -> dict[str, float]:
         weights: dict[str, float] = {}
-        for token in tokenize(query):
+        for token in self.index.tokenizer.tokenize(query):
             weight = SINGLE_CHAR_WEIGHT if len(token) == 1 else 1.0
             weights[token] = weights.get(token, 0.0) + weight
         return weights
@@ -169,11 +168,12 @@ class Retriever:
         """
         merged: dict[int, float] = {}
         expansions: list[str] = []
-        for canonical in self.index.aliases.mentions(query) + self._store_concepts(query):
+        tokenizer = self.index.tokenizer
+        for canonical in self.index.aliases.mentions(query, tokenizer) + self._store_concepts(query):
             variants = self.index.aliases.variants(canonical)
             best: dict[int, float] = {}
             for variant in variants:
-                weights = {token: ALIAS_WEIGHT for token in tokenize(variant)}
+                weights = {token: ALIAS_WEIGHT for token in tokenizer.tokenize(variant)}
                 if not weights:
                     continue
                 for position, score in self.index.score_terms(weights, allowed).items():
@@ -329,7 +329,7 @@ class Retriever:
         return SearchResult(
             hits=hits,
             query=query,
-            terms=content_tokens(query),
+            terms=self.index.tokenizer.content_tokens(query),
             expansions=expansions,
             filtered=filtered,
             coverage=self._coverage(query, adjusted, top_k),
@@ -344,7 +344,7 @@ class Retriever:
         candidates = adjusted[: max(1, top_k)]
         if not candidates:
             return 0.0
-        terms = content_tokens(query)
+        terms = self.index.tokenizer.content_tokens(query)
         return max(self.index.coverage(terms, position) for _, position in candidates)
 
 

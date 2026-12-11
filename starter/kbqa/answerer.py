@@ -13,7 +13,6 @@ from .hybrid import HybridAnswers
 from .planner import Plan
 from .retriever import Retriever, SearchResult
 from .schemas import Answer
-from .tokenizer import content_tokens, tokenize
 
 #: 拒答闸门。两个互补的信号：
 #: `vocab` —— 问题里的词有多少在整个知识库的词表里出现过（“工资”“下雨”一个都找不到）；
@@ -77,7 +76,8 @@ class Answerer(HybridAnswers):
         citations: list[dict] = []
         used_terms: set[str] = set()
         best_score = candidates[0]["raw"] if candidates else 0.0
-        query_terms = set(content_tokens(plan.search_query))
+        tokenizer = self.retriever.index.tokenizer
+        query_terms = set(tokenizer.content_tokens(plan.search_query))
         best = candidates[0]["score"] if candidates else 0.0
         for candidate in candidates:
             # 一篇文档引一句就够；第二条引用要来自另一篇、而且确实补充了新信息。
@@ -86,7 +86,7 @@ class Answerer(HybridAnswers):
             # 第二条引用必须确实有分量，否则宁可只引一条，别“什么都引一遍”。
             if citations and candidate["score"] < 0.6 * best:
                 break
-            new_terms = set(tokenize(candidate["sentence"])) & query_terms
+            new_terms = set(tokenizer.tokenize(candidate["sentence"])) & query_terms
             if citations and not (new_terms - used_terms):
                 continue
             unit = candidate["unit"]

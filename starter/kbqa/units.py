@@ -6,7 +6,6 @@ import re
 from dataclasses import dataclass, field
 
 from .sanitize import is_instruction_like, split_sentences
-from .tokenizer import tokenize
 
 #: 契约 §5：一条 quote 不超过 400 个字符。
 MAX_QUOTE = 400
@@ -119,11 +118,11 @@ class UnitIndex:
         for chunk in index.chunks_of(doc_id):
             headings.update(part.strip() for part in chunk.heading.split(" > ") if part.strip())
         for chunk in index.chunks_of(doc_id):
-            context = set(tokenize(chunk.heading))
+            context = set(index.tokenizer.tokenize(chunk.heading))
             for canonical in index.aliases.strict_mentions(chunk.heading):
-                context.update(tokenize(canonical))
+                context.update(index.tokenizer.tokenize(canonical))
             if chunk.kind == "table":
-                header_tokens = set(tokenize(" ".join(chunk.table_header)))
+                header_tokens = set(index.tokenizer.tokenize(" ".join(chunk.table_header)))
                 header_cells = [cell.strip() for cell in chunk.table_header]
                 for line in chunk.source_text.splitlines():
                     stripped = line.strip()

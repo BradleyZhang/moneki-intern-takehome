@@ -6,6 +6,49 @@ import pytest
 from kbqa.docfacts import DocFacts
 from kbqa.index import content_key, load_index
 from kbqa.retriever import Retriever
+from kbqa.tokenizer import tokenize
+
+
+def test_index_loads_chinese_alias_dictionary_on_build_and_cache_hit(tmp_path, monkeypatch):
+    kb_dir = tmp_path / "knowledge_base"
+    kb_dir.mkdir()
+    (kb_dir / "KB-003_aliases.md").write_text(
+        "# 商品别名\n\n"
+        "| 数据库写法 | 常见别名 |\n"
+        "| --- | --- |\n"
+        "| 牛肉poke | 牛肉波奇饭、Beef Poke、牛肉波奇饭 |\n"
+        "| 味增拉面 | 味噌拉面、Miso Ramen |\n",
+        encoding="utf-8",
+    )
+    (kb_dir / "KB-100_notice.md").write_text(
+        "# 今日菜单\n\n今天供应牛肉波奇饭。\n", encoding="utf-8"
+    )
+    cache = kb_dir / ".cache" / "index.json"
+    userdict = cache.with_name("userdict.txt")
+    query = "今天供应牛肉波奇饭。"
+    today = date(2026, 9, 1)
+    expected = "味噌拉面\n味增拉面\n牛肉波奇饭\n"
+    initial = load_index(kb_dir, cache)
+    assert "牛肉波奇饭" in Retriever(initial, today).search(query).terms
+    assert any(
+        initial.chunks[posting.chunk_index].doc_id == "KB-100"
+        for posting in initial.postings["牛肉波奇饭"]
+    )
+    assert userdict.read_text(encoding="utf-8") == expected
+    assert "牛肉波奇饭" not in tokenize(query)
+
+    def fail_to_read_documents(_kb_dir):
+        pytest.fail("有效索引应从缓存恢复")
+
+    monkeypatch.setattr("kbqa.index.load_knowledge_base", fail_to_read_documents)
+    cached = load_index(kb_dir, cache)
+    assert "牛肉波奇饭" in Retriever(cached, today).search(query).terms
+    assert cached.postings == initial.postings
+
+    userdict.unlink()
+    repaired = load_index(kb_dir, cache)
+    assert repaired.postings == initial.postings
+    assert userdict.read_text(encoding="utf-8") == expected
 
 
 def test_index_uses_filename_id_when_front_matter_conflicts(tmp_path):

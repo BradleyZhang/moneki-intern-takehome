@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 from .loader import Document
-from .tokenizer import normalise
+from .tokenizer import DEFAULT_TOKENIZER, SearchTokenizer, normalise
 
 _SPLIT = re.compile(r"[、,，/;；]|\s{2,}")
 _STORE_CODE = re.compile(r"^S\d{2}$", re.I)
@@ -54,24 +54,22 @@ class AliasTable:
     def variants(self, canonical: str) -> list[str]:
         return self.aliases_of.get(canonical, [canonical])
 
-    def mentions(self, text: str) -> list[str]:
+    def mentions(self, text: str, tokenizer: SearchTokenizer = DEFAULT_TOKENIZER) -> list[str]:
         """文本里出现了哪些（别名或数据库写法所指的）对象，按出现位置排序。
 
         既认整词（“牛肉poke”），也认“说了一半”的写法：
         “三文鱼那次断供”里的“三文鱼”覆盖了“三文鱼poke”的大部分词，
         算作提到了同一个对象，这样才可能检索到只写 Salmon 的英文邮件。
         """
-        from .tokenizer import tokenize
-
         lowered = normalise(text)
-        query_tokens = set(tokenize(text))
+        query_tokens = set(tokenizer.tokenize(text))
         found: list[tuple[int, str]] = []
         for alias, canonical in self.canonical_of.items():
             if len(alias) < 2:
                 continue
             position = lowered.find(alias)
             if position < 0:
-                alias_tokens = set(tokenize(alias))
+                alias_tokens = set(tokenizer.tokenize(alias))
                 if not alias_tokens:
                     continue
                 overlap = len(alias_tokens & query_tokens) / len(alias_tokens)

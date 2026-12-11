@@ -6,7 +6,7 @@ import re
 from typing import Optional
 
 from .entities import focus_kinds
-from .tokenizer import STOP_CHARS, content_tokens, tokenize
+from .tokenizer import STOP_CHARS
 from .units import MAX_QUOTE, Unit, UnitIndex
 
 MARKERS = {"✓", "✔", "√", "有", "×", "✗", "—", "-", "无", "N/A"}
@@ -73,9 +73,10 @@ class DocFacts:
         * 含虚字的二元组（“在充”“么开”）多半是切词残渣，减半计权。
         """
         index = self.index
-        terms = set(content_tokens(query))
-        for canonical in index.aliases.mentions(query):
-            terms.update(content_tokens(canonical))
+        tokenizer = index.tokenizer
+        terms = set(tokenizer.content_tokens(query))
+        for canonical in index.aliases.mentions(query, tokenizer):
+            terms.update(tokenizer.content_tokens(canonical))
         weights = {}
         for term in terms:
             if not index.doc_freq.get(term):
@@ -126,9 +127,9 @@ class DocFacts:
         for position, unit in enumerate(units):
             if len(unit.text) < 8 and unit.kind != "table":
                 continue  # 半截短语（HTML 的标签、页脚碎片）不是答案
-            direct = set(tokenize(unit.text))
+            direct = set(self.index.tokenizer.tokenize(unit.text))
             for canonical in self.index.aliases.strict_mentions(unit.text):
-                direct.update(tokenize(canonical))
+                direct.update(self.index.tokenizer.tokenize(canonical))
             hit = 0.0
             for term, weight in weights.items():
                 if term in direct:
@@ -293,9 +294,10 @@ class DocFacts:
         只看二元组与英文词：单个汉字在二元组索引里本来就不会出现，
         把它算成“词表里没有”会系统性地压低覆盖率。
         """
-        terms = {term for term in content_tokens(text) if len(term) >= 2}
+        content = self.index.tokenizer.content_tokens(text)
+        terms = {term for term in content if len(term) >= 2}
         if not terms:
-            terms = set(content_tokens(text))
+            terms = set(content)
         if not terms:
             return 0.0
         known = [term for term in terms if self.index.doc_freq.get(term)]

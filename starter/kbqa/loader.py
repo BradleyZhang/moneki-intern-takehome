@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from markdownify import MarkdownConverter
 
 SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", ".html"}
+USERDICT_FILENAME = "userdict.txt"
 
 #: 文件名开头的编号就是 doc_id，与文件格式无关（契约 §0）。
 _DOC_ID = re.compile(r"^(KB-\d+)")
@@ -283,7 +284,7 @@ def knowledge_base_paths(kb_dir: Path) -> Iterator[Path]:
     for path in sorted(kb_dir.rglob("*")):
         if not path.is_file() or path.name.startswith("."):
             continue
-        if path.suffix.lower() in SUPPORTED_SUFFIXES:
+        if path.name != USERDICT_FILENAME and path.suffix.lower() in SUPPORTED_SUFFIXES:
             yield path
 
 
