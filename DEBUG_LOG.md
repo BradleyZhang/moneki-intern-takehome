@@ -144,7 +144,7 @@ AssertionError: assert 'KB-012' in ['KB-013', 'KB-901', 'KB-902', 'KB-903', 'KB-
 ### AI 用法
 AI 排查根因，修复并补测试
 
-## BUG-015
+## BUG-105
 ### 现象
 尝试 parse_time() 解析能力，发现无法解析如 2026-1 一类的日期
 ```python
@@ -183,6 +183,79 @@ TimeSpec(windows=[('2025-10-01', '2025-10-31')], as_of=datetime.date(2025, 10, 3
 - `test_explicit_day_takes_precedence_over_month` 的 `2026.1.1` 和 `2026.1.15` 在补充点号支持前均返回空窗口，修复后分别解析为 1 日和 15 日。
 
 
+## BUG-106
+### 现象
+核对 `/api/metrics/daily` 和 `/api/metrics/summary` 的计算口径时，发现同一天两个接口返回的 orders 与 aov 可能不同，之前已经把 summary 修复的符合 KB-001 所以 daily 不符合 KB-001
+
+```sql
+INSERT INTO sales_clean VALUES ('ORD102013','2027-01-01','S02','P05',2,0,'银行卡',0);
+INSERT INTO sales_clean VALUES ('ORD102015','2027-01-01','S02','P05',1,10000,'银行卡',0);
+```
+用一笔 100 元订单和一笔 0 元订单，两边净营业额都是 100 元，`daily` 返回 orders 为 2、aov 为 50 元，`summary` 返回 orders 为 1 ，aov 为 100 元。
+
+```bash
+$ curl http://localhost:8000/api/metrics/daily\?end=2027-01-01\&start=2027-01-01 |jq
+{
+  "days": [
+    {
+      "date": "2027-01-01",
+      "net_revenue": 100.0,
+      "orders": 1,
+      "aov": 100.0
+    }
+  ]
+}
+
+$ curl http://localhost:8000/api/metrics/summary\?end=2027-01-01\&start=2027-01-01 |jq
+{
+  "start": "2027-01-01",
+  "end": "2027-01-01",
+  "store_id": null,
+  "product_id": null,
+  "net_revenue": 100.0,
+  "refund_amount": 0.0,
+  "orders": 1,
+  "aov": 100.0,
+  "qty": 1
+}
+```
+
+### 假设
+两个接口分别执行聚合 SQL，有效订单条件可能不同。
+
+### 验证
+AI 发现两端口的代码逻辑不同
+
+### 根因
+修复前 `starter/kbqa/tools.py:129` 的 `daily_metrics()` 按 `is_refund = 0` 计有效订单，`starter/kbqa/cleaning.py:165` 将零金额行也标为 `is_refund = 0`。同一版本的 `starter/kbqa/tools.py:97` 按 `amount_cents > 0` 计有效订单，符合 KB-001。`daily` 多算的订单进入客单价分母。
+
+### 修复
+提交 `8d25c83`。两条 SQL 共用 `COUNT(DISTINCT CASE WHEN amount_cents > 0 THEN order_id END)`。`daily` 仍按天去重，`summary` 按整个区间去重。
+
+### 回归测试
+`test_metrics_daily_matches_summary_for_each_day` 对比带门店、商品筛选的日指标和单日汇总，覆盖零金额订单、仅有退款的日期和无数据日。修复前实际失败输出如下，修复后通过。
+```text
+Differing items:
+{'orders': 3} != {'orders': 2}
+{'aov': 14.34} != {'aov': 21.51}
+```
+
+## 判断
+在 start 和 end 矛盾（start>end）时也不报错，只返回0和 null
+```bash
+curl http://localhost:8000/api/metrics/summary\?end=2021-06-30\&start=2026-06-01 |jq
+{
+  "start": "2026-06-01",
+  "end": "2021-06-30",
+  "store_id": null,
+  "product_id": null,
+  "net_revenue": 0.0,
+  "refund_amount": 0.0,
+  "orders": 0,
+  "aov": null,
+  "qty": 0
+}
+```
 ---
 # 第一轮日志
 ## BUG-001
