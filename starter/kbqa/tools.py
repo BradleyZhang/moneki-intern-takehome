@@ -12,6 +12,7 @@ from typing import Any, Optional
 from .cleaning import open_readonly
 
 METRIC_FIELDS = ("net_revenue", "refund_amount", "orders", "aov", "qty")
+_VALID_ORDERS_SQL = "COUNT(DISTINCT CASE WHEN amount_cents > 0 THEN order_id END)"
 
 
 def yuan(cents: int) -> float:
@@ -91,18 +92,17 @@ class DataTools:
         """汇总区间内的净营业额、退款金额、订单数、客单价和销量。"""
         where, params = self._where(start, end, store_id, product_id)
         row = self.conn.execute(
-            """
+            f"""
             SELECT COALESCE(SUM(amount_cents), 0),
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN amount_cents END), 0),
-                   COUNT(DISTINCT CASE WHEN amount_cents > 0 THEN order_id END),
+                   {_VALID_ORDERS_SQL},
                    COALESCE(SUM(CASE
                        WHEN amount_cents > 0 THEN qty
                        WHEN amount_cents < 0 THEN -qty
                        ELSE 0
                    END), 0)
-            FROM sales_clean WHERE %s
-            """
-            % where,
+            FROM sales_clean WHERE {where}
+            """,
             params,
         ).fetchone()
         net_cents, refund_cents, orders, qty = int(row[0]), int(row[1]), int(row[2]), int(row[3])
@@ -123,13 +123,12 @@ class DataTools:
         """区间内每一天都要有一条记录，没有营业额的日期也要出现。"""
         where, params = self._where(start, end, store_id, product_id)
         rows = self.conn.execute(
-            """
+            f"""
             SELECT date,
                    COALESCE(SUM(amount_cents), 0),
-                   COUNT(DISTINCT CASE WHEN is_refund=0 THEN order_id END)
-            FROM sales_clean WHERE %s GROUP BY date
-            """
-            % where,
+                   {_VALID_ORDERS_SQL}
+            FROM sales_clean WHERE {where} GROUP BY date
+            """,
             params,
         ).fetchall()
         found = {r[0]: (int(r[1]), int(r[2])) for r in rows}

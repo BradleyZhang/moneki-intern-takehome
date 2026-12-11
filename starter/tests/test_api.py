@@ -139,6 +139,29 @@ def test_metrics_daily_ok(client):
     assert len(response.json()["days"]) == 5
 
 
+def test_metrics_daily_matches_summary_for_each_day(summary_client):
+    filters = {"store_id": " s01 ", "product_id": "p01"}
+    response = summary_client.get(
+        "/api/metrics/daily",
+        params={"start": "2026-06-17", "end": "2026-06-19", **filters},
+    )
+
+    assert response.status_code == 200
+    days = response.json()["days"]
+    assert [day["date"] for day in days] == ["2026-06-17", "2026-06-18", "2026-06-19"]
+    for day in days:
+        summary = summary_client.get(
+            "/api/metrics/summary",
+            params={"start": day["date"], "end": day["date"], **filters},
+        )
+        assert summary.status_code == 200
+        summary_metrics = summary.json()
+        assert day == {
+            "date": day["date"],
+            **{key: summary_metrics[key] for key in ("net_revenue", "orders", "aov")},
+        }
+
+
 def test_retrieve_ok(client):
     response = client.post("/api/retrieve", json={"query": "退款", "top_k": 5})
     assert response.status_code == 200
