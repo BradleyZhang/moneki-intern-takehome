@@ -6,3 +6,4 @@
 第一轮我默认 public_question 会覆盖所有 KB-001 API_CONTACT 和 knowledge_base/README 的要求，把公开题当成了验收清单。收到第二轮反馈后意识到这一点，在把反馈的修好后开始逐条排查。
 然后找到了
 - BUG-106 ：daily 字段含义不符合 KB-001
+- BUG-107 : top_k 超出片段总数后不符合 API_CONTACT

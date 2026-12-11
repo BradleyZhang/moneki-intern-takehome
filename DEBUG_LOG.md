@@ -240,6 +240,38 @@ Differing items:
 {'aov': 14.34} != {'aov': 21.51}
 ```
 
+## BUG-107
+### 现象
+根据 API_CONTACT/api/retrieve 接口，当索引里总 chunk 数不足时 `top_k` 才允许更少。
+现有191个 chunk ，但如下，要求 tok_k 192时，只返回了 172 个。
+```bash
+curl -s -X POST http://localhost:8000/api/retrieve \
+-H "Content-Type: application/json" \
+-d '{"query":"鲑鱼","top_k":192}'|jq '.results | length'
+172
+```
+
+### 假设
+可能是旧的文档中 chunk 没返回
+
+### 验证
+看返回中有没有旧文档 KB-012, 发现没有
+```bash
+$ curl -s -X POST http://localhost:8000/api/retrieve \
+-H "Content-Type: application/json" \
+-d '{"query":"鲑鱼","top_k":192}'|jq | grep 'KB-012'
+```
+
+### 根因
+`starter/kbqa/service.py:92` 按索引总量将目标数设为 191。`starter/kbqa/retriever.py:247–254` 排除了失效版本，随后第 294–307 行只从通过过滤的候选中补齐，因此最多只能返回 172 条。
+
+### 修复
+提交 `407df45`。/api/retrieve 优先使用符合版本条件的片段，仍不足时从被排除的片段中以 score=0 补齐。用修复后的代码复测同一请求，得到 191 个不重复的 chunk。
+
+### 回归测试
+扩展 `starter/tests/test_api.py` 中的 test_retrieve_filters_policy_versions_by_query_date，覆盖候选充足时的版本过滤，以及请求超过索引总量时的补齐。修复前 5 个参数用例报 AssertionError: assert 5 == 6，即索引有 6 个片段却只返回了 5 。
+
+
 ## 判断
 在 start 和 end 矛盾（start>end）时也不报错，只返回0和 null
 ```bash
