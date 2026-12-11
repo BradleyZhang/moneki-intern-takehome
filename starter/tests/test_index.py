@@ -1,6 +1,5 @@
 import json
 from datetime import date
-from pathlib import Path
 
 import pytest
 
@@ -11,10 +10,22 @@ from kbqa.retriever import Retriever
 from kbqa.tokenizer import SearchTokenizer, tokenize
 
 
-def test_retrieve_salmon_incident_from_chinese_short_name(monkeypatch):
+def test_retrieve_salmon_incident_from_chinese_short_name(tmp_path, monkeypatch):
     monkeypatch.setattr("kbqa.tokenizer.CHINESE_SEGMENTATION_MODE", "accurate")
-    kb_dir = Path(__file__).resolve().parents[2] / "knowledge_base"
-    index = build_index(kb_dir)
+    (tmp_path / "KB-003_aliases.md").write_text(
+        "# 商品与门店别名\n\n"
+        "| 数据库写法 | 常见别名 |\n"
+        "| --- | --- |\n"
+        "| 三文鱼poke | 鲑鱼波奇饭、Salmon Poke |\n"
+        "| Makai Poke | 麦凯波奇 |\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "KB-022_supplier_email.txt").write_text(
+        "Subject: Salmon supply interruption\n\n"
+        "We will issue a credit note of CNY 8,600 for the interrupted delivery.\n",
+        encoding="utf-8",
+    )
+    index = build_index(tmp_path)
     retriever = Retriever(index, date(2026, 9, 1))
 
     result = retriever.search("三文鱼那次断供供应商赔了多少钱", top_k=5)
